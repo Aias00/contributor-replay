@@ -18,7 +18,8 @@
   const firstOfMonth = n => Date.UTC(Math.floor(n / 12), n % 12, 1) / (DAY * 1000);
   const firstMonth = monthNumber(first);
   // 1970-01-01 was a Thursday. Anchor weeks to Monday in UTC.
-  const firstMonday = first - (first + 3) % 7;
+  const firstMonday = first - ((first + 3) % 7 + 7) % 7;
+  const releaseDay = day => Math.min(finalDay, Math.max(first, day));
   const intervals = {
     month: {
       unit: "月", periodName: "本月", gridStep: 3, spacing: 55,
@@ -147,7 +148,7 @@
       if (n) g.fillRect(center - barWidth / 2, bottom - usable * n / peak, barWidth, usable * n / peak);
     });
     g.fillStyle = "#f5d5a2";
-    releases.forEach(r => g.fillRect(x(indexOf(r.day)), bottom + 1, 2, 5));
+    releases.forEach(r => g.fillRect(x(indexOf(releaseDay(r.day))), bottom + 1, 2, 5));
     const peakX = x(view.peakIndex);
     g.fillStyle = "#f5dbff";
     g.beginPath(); g.arc(peakX, top, 2.6, 0, Math.PI * 2); g.fill();
@@ -197,7 +198,7 @@
       }
     }
     releases.forEach(r => {
-      const idx = indexOf(r.day);
+      const idx = indexOf(releaseDay(r.day));
       if (idx < lo || idx > hi) return;
       const px = x(idx);
       g.strokeStyle = "#d9b67e"; g.setLineDash([3, 5]); g.beginPath();
