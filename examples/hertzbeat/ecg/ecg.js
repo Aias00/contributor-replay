@@ -278,21 +278,55 @@
     }
   }
 
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  let audio = null, score = null, soundOn = false;
+  const soundButton = $("sound");
+  soundButton.hidden = !Audio;
+  function updateSoundButton() {
+    soundButton.textContent = soundOn ? "关闭声音" : "开启声音";
+    soundButton.setAttribute("aria-pressed", String(soundOn));
+  }
+  soundButton.onclick = async () => {
+    if (soundOn) {
+      soundOn = false;
+      score.reset();
+      updateSoundButton();
+      return;
+    }
+    soundButton.disabled = true;
+    try {
+      audio ??= new Audio();
+      score ??= window.createPulseScore(audio);
+      await audio.resume();
+      soundOn = audio.state === "running";
+      soundButton.title = soundOn ? "波峰触发低鼓，首次贡献加入高音" : "点击重试开启声音";
+    } catch {
+      soundOn = false;
+      soundButton.title = "声音未能开启，点击重试";
+    } finally {
+      soundButton.disabled = false;
+      updateSoundButton();
+    }
+  };
+
   function tick(now) {
     if (!playing) return;
     if (previous !== null) position = clamp(position + (now - previous) / BEAT_MS * speed);
     previous = now;
+    if (soundOn && !document.hidden) score.follow(position, view, BEAT_MS / (1000 * speed));
     if (position >= view.last) playing = false;
     drawWave(); renderPeriod();
     if (playing) frame = requestAnimationFrame(tick);
   }
   function select(pos) {
+    score?.reset();
     cancelAnimationFrame(frame); playing = false; previous = null; position = clamp(pos);
     drawWave(); renderPeriod(true);
   }
   $("toggle").onclick = () => {
     if (playing) { select(position); return; }
     if (position >= view.last) position = 0;
+    score?.reset();
     playing = true; previous = null; renderPeriod(true); frame = requestAnimationFrame(tick);
   };
   function updateControls() {
@@ -308,12 +342,14 @@
   $("interval").onchange = event => {
     const current = view.periods[clamp(Math.round(position))];
     anchor = Math.max(current.start, Math.min(current.end, anchor));
+    score?.reset();
     view = series[event.target.value];
     position = view.indexOf(anchor);
     previous = null;
     updateControls(); drawOverview(); drawWave(); renderPeriod(true);
   };
   $("speed").onchange = event => {
+    score?.reset();
     speed = Number(event.target.value);
     previous = null;
   };
@@ -326,7 +362,7 @@
     if (px >= left && px <= right) select(Math.round(begin + (px - left) / scale));
   };
   reduced.addEventListener("change", () => { if (reduced.matches) select(position); });
-  document.addEventListener("visibilitychange", () => { previous = null; });
+  document.addEventListener("visibilitychange", () => { score?.reset(); previous = null; });
   new ResizeObserver(() => { drawOverview(); drawWave(); }).observe($("wave"));
   updateControls(); drawOverview(); drawWave(); renderPeriod();
   if (playing) frame = requestAnimationFrame(tick);
