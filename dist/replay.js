@@ -1,4 +1,4 @@
-// Apache ShenYu commit replay, adapted from the Magpie contributors animation.
+// Git commit replay, adapted from the Magpie contributors animation.
 (() => {
   // --- the table's pictures ---
   const letter = (img) => {
@@ -60,7 +60,7 @@
     img.onload = () => ok(img);
     img.onerror = () => ok(null);
     // Embedding the same official SVG keeps pixel reads available on file:// as well.
-    img.src = project.logo;
+    img.src = project.outlineLogo || project.logo;
   });
   const data = window.contributorReplay;
   const summary = document.getElementById("summary");
@@ -425,7 +425,7 @@
         hctx.fillStyle = k <= pos ? C.ink3 : C.line;
         hctx.fillRect(k * bw, hh - bh, Math.max(1, bw * .8), bh);
       }
-      hctx.fillStyle = "#ff5c00";
+      hctx.fillStyle = project.accent || "#ff5c00";
       for (const step of releaseSteps) hctx.fillRect(Math.min(hw - 1.5, step / STEPS * hw), 0, 1.5, 5);
       hctx.fillStyle = C.ink;
       hctx.fillRect(Math.min(hw - 1.5, x), 0, 1.5, hh);
