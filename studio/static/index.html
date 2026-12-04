@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f6fa">
+<title>Replay Studio · GitHub 贡献回放</title><link rel="stylesheet" href="studio.css?v=1">
+</head>
+<body>
+<header class="nav"><div class="wrap"><a class="wordmark" href="./"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>Replay Studio</a><nav><a href="./#archive">作品库</a><a href="https://github.com/Aias00/contributor-replay" rel="noopener" target="_blank">GitHub</a></nav></div></header>
+<main class="wrap">
+<section id="builder">
+  <div class="intro"><h1>GitHub 贡献回放</h1><p>从一份提交历史，生成可以播放、保存和分享的项目动画。</p></div>
+  <div class="workspace">
+    <form id="form" class="form">
+      <h2>生成动画</h2>
+      <label for="repo">GitHub 仓库</label>
+      <input id="repo" name="repo" required autocomplete="off" placeholder="owner/repo 或仓库网址" maxlength="180" spellcheck="false">
+      <label for="ref">分支或提交 <small>可选</small></label>
+      <input id="ref" name="ref" placeholder="默认分支" maxlength="200" spellcheck="false">
+      <fieldset><legend>动画效果 <small>可多选</small></legend>
+        <label class="choice"><input type="checkbox" name="effect" value="avatar" checked><span>头像回放</span></label>
+        <label class="choice"><input type="checkbox" name="effect" value="ecg" checked><span>贡献心电图</span></label>
+        <label class="choice"><input type="checkbox" name="effect" value="constellation" checked><span>3D 星团</span></label>
+      </fieldset>
+      <p class="hint">支持公开仓库，单份快照最多扫描 10,000 条提交。生成完成后将保存在公开作品库。</p>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="submit" class="primary">生成并保存</button>
+    </form>
+    <section class="screen" aria-label="Apache HertzBeat 动画预览">
+      <div class="screen-bar"><span class="screen-label">动画预览</span><span class="mono">apache/hertzbeat</span></div>
+      <div class="screen-stage"><canvas id="preview" aria-label="示例提交历史可视化"></canvas></div>
+      <div class="screen-tools" aria-label="选择预览"><button type="button" data-view="avatar">头像回放</button><button type="button" data-view="ecg">心电图</button><button type="button" data-view="constellation" aria-pressed="true">3D 星团</button><a id="demo" href="https://app.aias.eu.org/hertzbeat/contributors/constellation/">打开示例</a></div>
+    </section>
+  </div>
+</section>
+<section id="result" class="result" hidden aria-live="polite">
+  <a href="./" class="back">返回生成器</a>
+  <div class="result-head"><div><p id="job-state" class="kicker"></p><h1 id="job-title">正在打开作品</h1></div><button id="copy" class="secondary" type="button">复制作品链接</button></div>
+  <p id="job-message"></p><p id="job-meta" class="meta"></p><div id="job-actions" class="actions"></div>
+</section>
+<section id="archive" class="archive">
+  <div class="section-head"><h2>已保存的作品</h2><button type="button" class="text-btn" id="refresh">刷新列表</button></div>
+  <div id="list" class="list" aria-live="polite"></div><button type="button" id="more" class="secondary" hidden>加载更多作品</button>
+</section>
+</main>
+<footer class="wrap">Replay Studio <span>GitHub 提交历史可视化</span></footer>
+<script src="studio.js?v=1" defer></script><script src="preview.js?v=1" defer></script>
+</body></html>

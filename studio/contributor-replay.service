@@ -1,0 +1,23 @@
+[Unit]
+Description=Contributor Replay Studio
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=contributor-replay
+WorkingDirectory=/opt/contributor-replay-studio/current
+ExecStart=/usr/bin/python3 -B studio/server.py --host 10.248.43.1 --port 19873
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+MemoryMax=600M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
