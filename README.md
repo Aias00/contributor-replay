@@ -14,6 +14,8 @@
 
 387 位贡献者沿着 HertzBeat 官方标志中的心跳线入场。回放取自 `apache/hertzbeat` 的 master 快照，包含 3,035 次非合并提交、328 张本地头像和 9 个正式版本刻度。打开 `examples/hertzbeat/index.html` 可离线观看。[在线播放](https://app.aias.eu.org/hertzbeat/contributors/) · [Git 快照](https://github.com/apache/hertzbeat/commit/05898771098aafcfdd3acb60520a910e587f8757)
 
+同一份快照也提供每日贡献心电图。波峰高度对应当天提交次数，平线保留空窗期；暂停或拖动全程时间轴可查看贡献者、首次贡献、提交链接及最近的版本发布日期。离线入口为 `examples/hertzbeat/ecg/index.html`。[打开心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
+
 中心保留完整图标；头像遮罩取自同一 SVG 的白色路径，省去紫色底板。图标和贡献者头像保留各自权利。[官方 SVG](https://github.com/apache/hertzbeat/blob/05898771098aafcfdd3acb60520a910e587f8757/home/static/img/hertzbeat-logo.svg) · [Apache License](examples/hertzbeat/HERTZBEAT-LICENSE) · [NOTICE](examples/hertzbeat/HERTZBEAT-NOTICE)
 
 ## 给自己的项目生成回放
