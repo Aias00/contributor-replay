@@ -241,6 +241,45 @@
   $("spin").onclick = () => { spin = !spin; controls(); wake(); };
   $("reset").onclick = () => { yaw = -.22; pitch = .15; zoom = 1; spin = !reduced.matches; focus(null); };
 
+  // Paint each portrait once. The cached sprite can be drawn from file:// without reading pixels.
+  function paintSphere(star, image) {
+    const sprite = star.sprite;
+    const size = sprite.width, half = size / 2;
+    const g = sprite.getContext("2d");
+    g.clearRect(0,0,size,size);
+    g.save();
+    g.beginPath(); g.arc(half,half,half,0,Math.PI*2); g.clip();
+    g.fillStyle = "#40526d"; g.fillRect(0,0,size,size);
+    if (image) {
+      const side = Math.min(image.naturalWidth,image.naturalHeight);
+      g.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,size,size);
+    } else {
+      g.fillStyle = "#f0f4ff"; g.font = "600 52px system-ui,sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(Array.from(star.name.trim())[0]?.toUpperCase() || "·",half,half);
+    }
+    const light = g.createRadialGradient(size*.34,size*.31,0,half,half,half);
+    light.addColorStop(0,"rgba(255,255,255,.15)");
+    light.addColorStop(.65,"rgba(8,16,35,0)");
+    light.addColorStop(1,"rgba(8,16,35,.47)");
+    g.fillStyle = light; g.fillRect(0,0,size,size);
+    g.restore();
+  }
+
+  function portrait(star) {
+    if (star.sprite) return star.sprite;
+    star.sprite = document.createElement("canvas");
+    star.sprite.width = star.sprite.height = 96;
+    paintSphere(star,null);
+    if (star.avatar) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => { paintSphere(star,image); wake(); };
+      image.src = "../" + star.avatar;
+    }
+    return star.sprite;
+  }
+
   function draw() {
     const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1,2);
     if (!w || !h) return;
@@ -254,7 +293,8 @@
       s.depth = z*c + .84*s.y*d;
       const k = 3.5 / (3.5 - s.depth);
       s.px = w/2 + x*scale*k; s.py = h/2 + (.84*s.y*c - z*d)*scale*k;
-      s.radius = (1.75 + .83*Math.log2(1+s.count))*Math.sqrt(k*zoom);
+      // Sphere volume is proportional to the cumulative count. Project its world radius like its center.
+      s.radius = .026 * Math.cbrt(s.count) * scale * k;
     }
     ordered = [...activeStars].sort((u,v) => u.depth-v.depth);
     for (const e of activeEdges) {
@@ -272,13 +312,11 @@
       const lit = !selected || main || (!pair && selected.partners.has(s.id));
       const rgb = main ? "255,211,149" : s.partners.size ? "157,239,233" : "194,173,230";
       const r = s.radius, x = s.px, y = s.py;
-      ctx.globalAlpha = lit ? Math.min(1,.78 + s.depth*.19 + (main ? .18 : 0)) : .20;
-      if (lit && (r > 4.5 || main)) {
-        const halo = ctx.createRadialGradient(x,y,0,x,y,r*2.8);
-        halo.addColorStop(0,"rgba("+rgb+",.40)"); halo.addColorStop(1,"rgba("+rgb+",0)");
-        ctx.fillStyle = halo; ctx.fillRect(x-r*2.8,y-r*2.8,r*5.6,r*5.6);
-      }
-      ctx.fillStyle = "rgb("+rgb+")"; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha = lit ? 1 : .25;
+      ctx.drawImage(portrait(s),x-r,y-r,2*r,2*r);
+      ctx.strokeStyle = "rgb("+rgb+")";
+      ctx.lineWidth = Math.min(1.8,r*.13);
+      ctx.beginPath(); ctx.arc(x,y,r-ctx.lineWidth/2,0,Math.PI*2); ctx.stroke();
       const age = playhead - s.born;
       if (playing && age >= 0 && age < 460) {
         ctx.strokeStyle = "rgba(212,255,238," + (1-age/460)*.8 + ")";
@@ -319,9 +357,12 @@
   function wake() { if (!frame && visible && !document.hidden) frame = requestAnimationFrame(animate); }
   function pick(x,y) {
     let best = null, distance = Infinity;
-    for (const s of ordered) {
-      const delta = Math.hypot(x-s.px,y-s.py)/Math.max(7,s.radius+3);
-      if (delta <= 1 && delta <= distance) { best = s; distance = delta; }
+    // The nearest visible face wins where projected spheres overlap.
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const s = ordered[i];
+      const delta = Math.hypot(x-s.px,y-s.py);
+      if (delta <= s.radius) return s;
+      if (delta <= Math.max(7,s.radius+3) && delta < distance) { best = s; distance = delta; }
     }
     return best;
   }
