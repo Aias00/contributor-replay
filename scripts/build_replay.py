@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "dist"
-ECG_TEMPLATE = ROOT / "examples" / "hertzbeat" / "ecg"
+EXAMPLE = ROOT / "examples" / "hertzbeat"
 IDENTITY = re.compile(r"([^<>\r\n]*)<([^<>\r\n]+)>")
 IMAGE_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}
 BOTS = {"web-flow", "copilot", "claude", "actions-user", "dromara-robot"}
@@ -102,7 +102,7 @@ def build(args):
         avatars = {k.strip().casefold(): args.avatars.parent / v for k, v in mapping.items()}
     project = {
         "name": args.name or args.github, "github": args.github, "ref": args.ref,
-        "hasECG": True,
+        "hasECG": True, "hasConstellation": True,
         "logo": f"data:{media};base64,{logo}",
         "method": "沿快照的所有父提交回溯，按提交者时间（UTC）播放非合并提交。"
                   "作者及 Co-authored-by 共同作者按 .mailmap 规范化后的邮箱合并，每次提交每人只计一次。"
@@ -116,15 +116,19 @@ def build(args):
         data = dataset(args.checkout, head, commits, avatars, site)
         for file in ["index.html", "replay.js", "music.js", "style.css", "LICENSE.txt"]:
             shutil.copyfile(TEMPLATE / file, site / file)
-        ecg = site / "ecg"
-        ecg.mkdir()
-        for file in ["index.html", "ecg.css", "ecg.js", "score.js"]:
-            shutil.copyfile(ECG_TEMPLATE / file, ecg / file)
+        for directory, assets in [
+            ("ecg", ["index.html", "ecg.css", "ecg.js", "score.js"]),
+            ("constellation", ["index.html", "stars.css", "stars.js"]),
+        ]:
+            (site / directory).mkdir()
+            for file in assets:
+                shutil.copyfile(EXAMPLE / directory / file, site / directory / file)
         write_js(site / "data.js", "contributorReplay", data)
         write_js(site / "project.js", "replayProject", project)
         site.rename(out)
     print(f"{out / 'index.html'} · {len(data['p'])} 位贡献者 · {len(commits)} 次提交")
     print(f"贡献心电图  {out / 'ecg' / 'index.html'}")
+    print(f"贡献者星团  {out / 'constellation' / 'index.html'}")
 
 
 def main():

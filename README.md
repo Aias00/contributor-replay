@@ -1,6 +1,6 @@
 # Contributor Replay
 
-用一份 Git 历史生成两个可离线打开的页面。**头像回放**让贡献者按首次提交顺序拼成项目图标，再次贡献时原位亮起。**贡献心电图**把提交量画成波形，能从多年趋势定位到某个月、某一周或某一天，还能把波峰变成节拍。[看头像回放](https://app.aias.eu.org/shenyu/contributors/) · [听贡献心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
+用一份 Git 历史生成三个可离线打开的页面。**头像回放**让贡献者按首次提交顺序拼成项目图标，再次贡献时原位亮起。**贡献心电图**把提交量画成波形，能从多年趋势定位到某个月、某一周或某一天，还能把波峰变成节拍。**贡献者星团**用可旋转的三维星图展示共同署名关系。[看头像回放](https://app.aias.eu.org/shenyu/contributors/) · [听贡献心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
 
 ![Apache ShenYu 贡献者头像拼成项目标志的效果](dist/shenyu-preview.png)
 
@@ -15,6 +15,8 @@
 387 位贡献者沿着 HertzBeat 官方标志中的心跳线入场。回放取自 `apache/hertzbeat` 的 master 快照，包含 3,035 次非合并提交、328 张本地头像和 9 个正式版本刻度。打开 `examples/hertzbeat/index.html` 可离线观看。[在线播放](https://app.aias.eu.org/hertzbeat/contributors/) · [Git 快照](https://github.com/apache/hertzbeat/commit/05898771098aafcfdd3acb60520a910e587f8757)
 
 同一份快照也提供贡献心电图，默认按 UTC 自然月汇总，每两秒一个月。顶部全局图始终显示快照覆盖的全部年份，框选区域对应下方的局部心电图。点击或拖动全局时间轴可暂停并定位。可切换到按周（周一至周日）或按天查看，并使用 0.5×、1×、2×、3× 播放。点击「开启声音」可听到浏览器实时合成的配乐：波峰触发低鼓，提交越密集，旋律音符越多；首次贡献加入高音，零提交的时段只保留轻拍。音乐跟随所选周期、暂停和倍速。波峰高度对应所选周期的提交次数，暂停或拖动时间轴可查看贡献者、首次贡献、提交链接及最近的版本发布日期。离线入口为 `examples/hertzbeat/ecg/index.html`。[打开心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
+
+星团中有 387 颗星和 801 对共同署名关系，127 位没有共同署名记录的贡献者也有独立星点。拖动旋转视角，点击星点查看合作伙伴；点连线或选择一位伙伴，可以打开两人共同署名的具体提交。星点大小随参与提交数增长，连线亮度随共同提交数增长，布局中较频繁的合作有更强的相互吸引。统计范围限于快照中的提交署名。离线入口为 `examples/hertzbeat/constellation/index.html`。[打开三维星团](https://app.aias.eu.org/hertzbeat/contributors/constellation/)
 
 中心保留完整图标；头像遮罩取自同一 SVG 的白色路径，省去紫色底板。图标和贡献者头像保留各自权利。[官方 SVG](https://github.com/apache/hertzbeat/blob/05898771098aafcfdd3acb60520a910e587f8757/home/static/img/hertzbeat-logo.svg) · [Apache License](examples/hertzbeat/HERTZBEAT-LICENSE) · [NOTICE](examples/hertzbeat/HERTZBEAT-NOTICE)
 
@@ -32,14 +34,15 @@ python3 scripts/build_replay.py \
   --out shenyu-replay
 ```
 
-同一条命令会生成两个入口，均可直接用浏览器打开。
+同一条命令会生成三个入口，均可直接用浏览器打开。
 
 | 生成文件 | 观看方式 |
 | --- | --- |
 | `shenyu-replay/index.html` | 从头像入场顺序看项目的贡献者。 |
 | `shenyu-replay/ecg/index.html` | 默认按月看全局趋势，点波峰查看提交。点「开启声音」试听，再从速度菜单选择 0.5× 到 3×。 |
+| `shenyu-replay/constellation/index.html` | 旋转星团，查看个人协作关系与共同提交。 |
 
-发布时将整个输出目录交给静态服务器。两个页面共用项目配置、提交数据和本地头像。每次生成请指定一个新目录。`--ref` 接受分支、标签和完整提交 SHA。
+发布时将整个输出目录交给静态服务器。三个页面共用项目配置、提交数据和本地头像。每次生成请指定一个新目录。`--ref` 接受分支、标签和完整提交 SHA。
 
 - **哪些提交入选？** 从指定快照沿所有父提交回溯，包含已合入分支的 PR 中仍然可达的提交。每个非合并 SHA 出现一次，按提交者时间排序，同秒按 SHA 排序。
 - **怎样识别人？** 生成器读取作者和 `Co-authored-by` 尾注，使用工作区的 Git mailmap 归一化邮箱，每人在一次提交中只计一次。已知机器人跳过，只有机器人参与的提交仍保留在时间轴上。输出数据里没有邮箱字段。

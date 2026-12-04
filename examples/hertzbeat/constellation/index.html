@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>贡献者星团</title>
+<link rel="icon" id="favicon"><link rel="stylesheet" href="stars.css">
+</head>
+<body>
+<header><div class="brand"><img id="logo" width="27" height="27" alt=""><span id="brand"></span></div><nav aria-label="其他视图"><a href="../index.html">头像回放</a><a href="../ecg/index.html">贡献心电图</a></nav></header>
+<main>
+  <div class="intro"><div><h1>贡献者星团</h1><p>每位贡献者是一颗星。星越大，参与的提交越多；连线越亮，共同署名越多。</p></div><a id="snapshot"></a></div>
+  <div class="atlas">
+    <section class="map" aria-label="三维协作网络">
+      <div class="field">
+        <canvas id="sky" tabindex="0" aria-label="三维星图，拖动或用方向键旋转，滚轮或加减键缩放。也可用旁边的贡献者列表选择星点。"></canvas>
+        <div class="legend"><span class="dot"></span>有共同署名<span class="dot lone"></span>独立星点</div>
+      </div>
+      <div class="controls"><button id="spin" type="button" aria-pressed="false">自动旋转</button><button id="reset" type="button">回到全景</button><span class="zoom"><button id="minus" aria-label="缩小">−</button><output id="scale"></output><button id="plus" aria-label="放大">＋</button></span></div>
+    </section>
+    <aside><label for="picker">定位贡献者</label><select id="picker"></select><div id="info"></div></aside>
+  </div>
+  <footer><span id="summary"></span><span>拖动旋转 · 滚轮缩放 · 点击星点查看合作记录</span></footer>
+</main>
+<noscript>请启用 JavaScript 查看星团。</noscript>
+<script src="../project.js"></script><script src="../data.js"></script><script src="stars.js"></script>
+</body></html>

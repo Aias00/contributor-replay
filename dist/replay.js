@@ -19,6 +19,8 @@
   if (!root || !window.ResizeObserver) return;
   const project = window.replayProject;
   const repoUrl = "https://github.com/" + project.github;
+  const starsLink = document.getElementById("stars-link");
+  if (starsLink && project.hasConstellation) starsLink.hidden = false;
   const ecgLink = document.getElementById("ecg-link");
   if (ecgLink && project.hasECG) ecgLink.hidden = false;
   document.title = project.name + " · 贡献者回放";
