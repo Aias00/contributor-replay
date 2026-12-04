@@ -1,0 +1,60 @@
+# Contributor Replay
+
+把 Git 提交历史画成项目图标。每位贡献者占一个位置，第一次提交时头像飞入，再次提交时原位亮起。拖动时间轴可以回到某次提交，暂停后点击短 SHA 可以查看 GitHub 上的改动。[观看 Apache ShenYu 示例](https://app.aias.eu.org/shenyu/contributors/)
+
+![Apache ShenYu 贡献者头像拼成项目标志的效果](dist/shenyu-preview.png)
+
+## 打开示例
+
+下载或克隆本仓库，用浏览器打开 `dist/index.html` 即可离线播放。也可以运行 `python3 -m http.server 8000 --directory dist`，在浏览器访问 `http://localhost:8000`。
+
+示例固定在 Apache ShenYu 的一个 master 快照，包含 **4,826 次非合并提交、663 位贡献者、498 张本地头像**。头像缺失时显示姓名首字。20 个正式版本出现在时间轴上作为刻度，播放顺序由提交决定。[查看快照](https://github.com/apache/shenyu/commit/3beb3709cd82814501904e9f9b4cc54e23bef3e1)
+
+## 给自己的项目生成回放
+
+生成器使用 Python 3.10+ 和 Git，从本地完整克隆读取历史。在本仓库根目录运行下面的例子；把 `../shenyu` 换成你的工作区，`--github` 换成对应的 GitHub 仓库，`--logo` 指向透明背景的 SVG、PNG 或 WebP。
+
+```sh
+python3 scripts/build_replay.py \
+  --checkout ../shenyu \
+  --ref master \
+  --github apache/shenyu \
+  --name "Apache ShenYu" \
+  --logo dist/shenyu-mark.svg \
+  --out shenyu-replay
+```
+
+打开新目录中的 `index.html` 即可播放；这个目录也可以直接交给静态服务器。每次生成请指定一个新目录。`--ref` 接受分支、标签和完整提交 SHA。
+
+- **哪些提交入选？** 从指定快照沿所有父提交回溯，包含已合入分支的 PR 中仍然可达的提交。每个非合并 SHA 出现一次，按提交者时间排序，同秒按 SHA 排序。
+- **怎样识别人？** 生成器读取作者和 `Co-authored-by` 尾注，使用工作区的 Git mailmap 归一化邮箱，每人在一次提交中只计一次。已知机器人跳过，只有机器人参与的提交仍保留在时间轴上。输出数据里没有邮箱字段。
+- **怎样配头像？** 可用 `--avatars avatars.json` 提供本地映射，例如 `{"dev@example.org": "faces/dev.png"}`。键是规范化后的邮箱，图片路径相对于映射文件，支持 PNG、JPEG 和 WebP。生成器把用到的图片复制进站点，映射文件留在本地。
+- **为什么重新生成后人数可能不同？** 内置示例额外按 GitHub 账号 ID 合并身份，并带有发布日和头像快照。通用脚本完全在本地工作，使用 Git 身份，默认版本刻度为空。
+
+## 动画怎样画出来
+
+1. **从图标找轮廓。** `shapeOf` 把图标等比画进 352 × 352 的离屏 Canvas，以 alpha 大于 127 的像素作遮罩。两遍距离扫描找出距透明边缘最远的点，作为头像飞出的起点。图标有实心背景时，头像也会铺满整个背景。
+2. **给每个人找一个位置。** 在遮罩内铺六角网格，中心为项目标志留空。二分搜索能容纳全部贡献者的网格间距，再优先裁去边缘多出的点。剩余点从中心向外排序，按首次贡献顺序分配。换图标或改变人数，点位都会重新计算。
+3. **把提交压成连续动画。** 每次提交占 1 份时间，每新增一位贡献者再加 6 份，然后把所有提交映射到 384 个十六分音符。默认 128 BPM，一轮 45 秒。没有提交的日期直接跳过，老贡献者提交时在自己的位置亮起；共同作者之间会画连线。
+4. **只重画发生变化的部分。** 已就位的头像画入缓存画布，主画布每帧叠加正在飞入的头像、光圈和连线。这样镜头缩放时可以复用整层头像。可选配乐由 Web Audio 实时合成。[绘制与播放代码](dist/replay.js) · [配乐代码](dist/music.js)
+
+要调整节奏，改 `replay.js` 中的 `BPM`（播放速度）或 `duration += 6`（新人入场的停留权重）。要减少装饰小点，把 `style.css` 中 `.rp-stage` 的 `background-size:36px 36px` 调大；每位贡献者仍保留一个头像位置。
+
+### 回放数据格式
+
+`project.js` 保存项目名、仓库、ref 和内嵌图标。`data.js` 是普通脚本，可以通过本地文件直接加载。下例中，提交行的最后两个数字表示同一提交的两位作者。
+
+```js
+window.contributorReplay = {
+  head: "0123456789abcdef0123456789abcdef01234567",
+  releases: [], // 可选刻度，按时间升序排列，每项为 [Unix 秒, 版本名]
+  p: [["Alice", "avatars/0.png", ""], ["Bob", "", ""]],
+  commits: [[1700000000, "0123456789abcdef0123456789abcdef01234567", 0, 1]]
+};
+```
+
+## 来源与许可
+
+头像构图、Canvas 播放器和 Web Audio 配乐改编自 yetone 的 Magpie，沿用 MIT 许可并保留原作者版权声明。本仓库将入场和点亮事件改为由提交驱动，并提供独立的 Git 数据生成器。[原版播放器](https://github.com/yetone/magpie/blob/1dd78b6c10c651d14313a097d57009e4868407bb/site/public/contributors-replay.js) · [原版配乐](https://github.com/yetone/magpie/blob/1dd78b6c10c651d14313a097d57009e4868407bb/site/public/contributors-music.js) · [MIT 许可](LICENSE)
+
+示例标志来自 Apache ShenYu 官方网站仓库。Apache ShenYu 名称和标志归其权利人，贡献者头像也保留各自权利。替换这些素材时请保留适用的许可和署名。[标志来源](https://github.com/apache/shenyu-website/blob/6e2c9d01cb6f3fc1452211cfda9e898055c02de3/static/img/favicon.svg) · [Apache License 2.0](licenses/SHENYU-LICENSE) · [NOTICE](licenses/SHENYU-NOTICE)
