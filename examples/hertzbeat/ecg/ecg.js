@@ -315,9 +315,19 @@
 
   function tick(now) {
     if (!playing) return;
-    if (previous !== null) position = clamp(position + (now - previous) / BEAT_MS * speed);
+    if (document.hidden) {
+      previous = null;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    if (soundOn && audio.state === "running") {
+      if (!score.active) score.start(position, view, BEAT_MS / (1000 * speed));
+      position = score.position();
+    } else {
+      if (score?.active) score.reset();
+      if (previous !== null) position = clamp(position + (now - previous) / BEAT_MS * speed);
+    }
     previous = now;
-    if (soundOn && !document.hidden) score.follow(position, view, BEAT_MS / (1000 * speed));
     if (position >= view.last) playing = false;
     drawWave(); renderPeriod();
     if (playing) frame = requestAnimationFrame(tick);
@@ -353,8 +363,8 @@
     updateControls(); drawOverview(); drawWave(); renderPeriod(true);
   };
   $("speed").onchange = event => {
-    score?.reset();
     speed = Number(event.target.value);
+    score?.setTempo(BEAT_MS / (1000 * speed));
     previous = null;
   };
   $("peak").onclick = () => select(view.peakIndex);

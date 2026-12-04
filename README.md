@@ -14,7 +14,7 @@
 
 387 位贡献者沿着 HertzBeat 官方标志中的心跳线入场。回放取自 `apache/hertzbeat` 的 master 快照，包含 3,035 次非合并提交、328 张本地头像和 9 个正式版本刻度。打开 `examples/hertzbeat/index.html` 可离线观看。[在线播放](https://app.aias.eu.org/hertzbeat/contributors/) · [Git 快照](https://github.com/apache/hertzbeat/commit/05898771098aafcfdd3acb60520a910e587f8757)
 
-同一份快照也提供贡献心电图，默认按 UTC 自然月汇总，每两秒一个月。顶部全局图始终显示快照覆盖的全部年份，框选区域对应下方的局部心电图。点击或拖动全局时间轴可暂停并定位。可切换到按周（周一至周日）或按天查看，并使用 0.5×、1×、2×、3× 播放。点击「开启声音」可听到浏览器实时合成的配乐：波峰触发低鼓，提交越密集，旋律音符越多；首次贡献加入高音，零提交的时段留白。音乐跟随所选周期、暂停和倍速。波峰高度对应所选周期的提交次数，暂停或拖动时间轴可查看贡献者、首次贡献、提交链接及最近的版本发布日期。离线入口为 `examples/hertzbeat/ecg/index.html`。[打开心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
+同一份快照也提供贡献心电图，默认按 UTC 自然月汇总，每两秒一个月。顶部全局图始终显示快照覆盖的全部年份，框选区域对应下方的局部心电图。点击或拖动全局时间轴可暂停并定位。可切换到按周（周一至周日）或按天查看，并使用 0.5×、1×、2×、3× 播放。点击「开启声音」可听到浏览器实时合成的配乐：波峰触发低鼓，提交越密集，旋律音符越多；首次贡献加入高音，零提交的时段只保留轻拍。音乐跟随所选周期、暂停和倍速。波峰高度对应所选周期的提交次数，暂停或拖动时间轴可查看贡献者、首次贡献、提交链接及最近的版本发布日期。离线入口为 `examples/hertzbeat/ecg/index.html`。[打开心电图](https://app.aias.eu.org/hertzbeat/contributors/ecg/)
 
 中心保留完整图标；头像遮罩取自同一 SVG 的白色路径，省去紫色底板。图标和贡献者头像保留各自权利。[官方 SVG](https://github.com/apache/hertzbeat/blob/05898771098aafcfdd3acb60520a910e587f8757/home/static/img/hertzbeat-logo.svg) · [Apache License](examples/hertzbeat/HERTZBEAT-LICENSE) · [NOTICE](examples/hertzbeat/HERTZBEAT-NOTICE)
 
@@ -57,9 +57,9 @@ python3 scripts/build_replay.py \
 
 ### 心电图怎样生成配乐
 
-心电图按 UTC 自然月、周或日聚合提交，每个周期占一拍。默认两秒一拍，3× 时约 0.67 秒一拍。每拍分成八等份，波峰落在主鼓点上。提交数相对于当前视图峰值越高，加入的旋律音符越多；本期有首次贡献者时，第二声鼓点上叠加一个高音。零提交的周期留白。
+心电图按 UTC 自然月、周或日聚合提交，每个周期占一拍。默认两秒一拍，3× 时约 0.67 秒一拍。每拍分成八等份，波峰落在主鼓点上。提交数相对于当前视图峰值越高，加入的旋律音符越多；本期有首次贡献者时，第二声鼓点上叠加一个高音。零提交的周期只保留轻拍，低音鼓与旋律随提交恢复。
 
-浏览器用 Web Audio 现场合成鼓、低音和旋律。拖动时间轴会暂停，切换周期或倍速时会清除已排程的音符，从新位置按当前速度继续。播放器和配乐共用同一条时间轴。[周期与播放逻辑](examples/hertzbeat/ecg/ecg.js) · [配乐实现](examples/hertzbeat/ecg/score.js)
+浏览器用 Web Audio 现场合成鼓、低音和旋律。开启声音后，播放指针跟随音频时钟。音符提前约 320 毫秒排程，绘制慢一帧也能保持节拍。拖动时间轴会暂停；调整倍速时保留当前拍的位置和已响音符的尾音。[周期与播放逻辑](examples/hertzbeat/ecg/ecg.js) · [配乐实现](examples/hertzbeat/ecg/score.js)
 
 ### 回放数据格式
 
