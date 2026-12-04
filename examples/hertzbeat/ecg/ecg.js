@@ -11,13 +11,37 @@
   const date = day => new Date(day * DAY * 1000).toISOString().slice(0, 10);
   const releases = data.releases.map(([time, tag]) => ({day: dayOf(time), tag}));
 
-  function buildSeries(size) {
-    // 1970-01-01 was a Thursday. Anchor seven-day buckets to Monday in UTC.
-    const origin = size === 7 ? first - (first + 3) % 7 : first;
-    const indexOf = day => Math.floor((day - origin) / size);
+  const monthNumber = day => {
+    const utc = new Date(day * DAY * 1000);
+    return utc.getUTCFullYear() * 12 + utc.getUTCMonth();
+  };
+  const firstOfMonth = n => Date.UTC(Math.floor(n / 12), n % 12, 1) / (DAY * 1000);
+  const firstMonth = monthNumber(first);
+  // 1970-01-01 was a Thursday. Anchor weeks to Monday in UTC.
+  const firstMonday = first - (first + 3) % 7;
+  const intervals = {
+    month: {
+      unit: "月", periodName: "本月", gridStep: 3, spacing: 55,
+      indexOf: day => monthNumber(day) - firstMonth,
+      startOf: i => firstOfMonth(firstMonth + i)
+    },
+    week: {
+      unit: "周", periodName: "本周", gridStep: 4, spacing: 38,
+      indexOf: day => Math.floor((day - firstMonday) / 7),
+      startOf: i => firstMonday + i * 7
+    },
+    day: {
+      unit: "日", periodName: "当天", gridStep: 7, spacing: 21,
+      indexOf: day => day - first,
+      startOf: i => first + i
+    }
+  };
+
+  function buildSeries(interval) {
+    const {indexOf, startOf} = interval;
     const periods = Array.from({length: indexOf(finalDay) + 1}, (_, i) => ({
-      start: Math.max(first, origin + i * size),
-      end: Math.min(finalDay, origin + (i + 1) * size - 1),
+      start: Math.max(first, startOf(i)),
+      end: Math.min(finalDay, startOf(i + 1) - 1),
       commits: [], people: new Set(), newPeople: new Set()
     }));
     const seen = new Set();
@@ -32,15 +56,20 @@
     }
     const peakIndex = periods.reduce((best, d, i) =>
       d.commits.length > periods[best].commits.length ? i : best, 0);
-    return {periods, indexOf, peakIndex, peak: periods[peakIndex].commits.length,
-      weekly: size === 7, last: periods.length - 1};
+    return {...interval, periods, peakIndex, peak: periods[peakIndex].commits.length,
+      last: periods.length - 1};
   }
-  const series = {week: buildSeries(7), day: buildSeries(1)};
-  let view = series.week;
+  const series = Object.fromEntries(Object.entries(intervals).map(([key, interval]) =>
+    [key, buildSeries(interval)]));
+  let view = series.month;
   let speed = 1;
-  const label = period => view.weekly ? date(period.start) + " – " +
-    (date(period.end).slice(0, 4) === date(period.start).slice(0, 4) ? date(period.end).slice(5) : date(period.end)) :
-    date(period.start);
+  function label(period) {
+    const start = date(period.start);
+    if (view === series.month) return start.slice(0, 7);
+    if (view === series.day) return start;
+    const end = date(period.end);
+    return start + " – " + (start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end);
+  }
   const github = "https://github.com/" + project.github;
   $("source").href = github + "/commit/" + data.head;
   $("logo").src = $("favicon").href = project.logo;
@@ -107,18 +136,18 @@
       g.fillStyle = "#d9c8df"; g.textAlign = "left"; g.fillText(year, px + 2, h - 5);
       lastTick = px;
     });
-    const barWidth = w / columns;
+    const barWidth = Math.max(1, (w - 1) / Math.max(1, columns - 1) * .86);
     g.fillStyle = "#c38ed6";
     bins.forEach((n, bin) => {
-      if (n) g.fillRect(bin * barWidth, bottom - usable * n / peak,
-        Math.max(1, barWidth * .86), usable * n / peak);
+      const center = bin / Math.max(1, columns - 1) * (w - 1);
+      if (n) g.fillRect(center - barWidth / 2, bottom - usable * n / peak, barWidth, usable * n / peak);
     });
     g.fillStyle = "#f5d5a2";
     releases.forEach(r => g.fillRect(x(indexOf(r.day)), bottom + 1, 2, 5));
     const peakX = x(view.peakIndex);
     g.fillStyle = "#f5dbff";
     g.beginPath(); g.arc(peakX, top, 2.6, 0, Math.PI * 2); g.fill();
-    const title = "峰值 " + peak + " 次/" + (view.weekly ? "周" : "日");
+    const title = "峰值 " + peak + " 次/" + view.unit;
     const titleX = Math.max(0, Math.min(w - g.measureText(title).width, peakX - 18));
     g.textAlign = "left"; g.fillText(title, titleX, top - 8);
   }
@@ -126,10 +155,10 @@
   // X offsets are fractions of one period; the R peak is its commit count.
   const beat = [[-.5,0],[-.32,0],[-.24,.09],[-.17,0],[-.08,-.09],[0,1],[.085,-.2],[.16,0],[.27,.14],[.38,0],[.5,0]];
   function drawWave() {
-    const {periods, peak, last, indexOf, weekly} = view;
+    const {periods, peak, last, indexOf, spacing, gridStep} = view;
     const {g, w, h} = context($("wave"));
     const left = 35, right = w - 16, base = h * .75, amp = base - 48;
-    const span = Math.min(last + 1, Math.max(7, Math.round((right - left) / (weekly ? 38 : 21))));
+    const span = Math.min(last + 1, Math.max(7, Math.round((right - left) / spacing)));
     const begin = Math.max(-.5, Math.min(last + .5 - span, position - span * .77));
     const scale = (right - left) / span;
     const x = day => left + (day - begin) * scale;
@@ -154,11 +183,13 @@
     g.beginPath(); g.rect(left, 0, right - left, h); g.clip();
     for (let i = lo; i <= hi; i++) {
       const px = x(i);
-      const major = i % (weekly ? 4 : 7) === 0;
+      const major = i % gridStep === 0;
       g.fillStyle = major ? "#413249" : "#31253b";
       g.fillRect(px, 12, 1, base + amp * .21 - 12);
       if (major) {
-        g.fillStyle = "#bcabc5"; g.textAlign = "center"; g.fillText(date(periods[i].start).slice(5), px, h - 8);
+        const tick = date(periods[i].start);
+        g.fillStyle = "#bcabc5"; g.textAlign = "center";
+        g.fillText(view === series.month ? tick.slice(0, 7) : tick.slice(5), px, h - 8);
       }
     }
     releases.forEach(r => {
@@ -214,8 +245,8 @@
     $("date").textContent = periodLabel; $("count").textContent = d.commits.length;
     $("toggle").textContent = playing ? "暂停" : position >= view.last ? "重播" : "播放";
     $("state").textContent = playing ? "播放中 · UTC" : "已暂停 · UTC";
-    $("elapsed").textContent = (i + 1) + " / " + view.periods.length + (view.weekly ? " 周" : " 天");
-    const meta = d.commits.length ? d.people.size + " 位贡献者 · " + d.newPeople.size + " 位首次贡献" : (view.weekly ? "本周没有提交" : "当天没有提交");
+    $("elapsed").textContent = (i + 1) + " / " + view.periods.length + " " + view.unit;
+    const meta = d.commits.length ? d.people.size + " 位贡献者 · " + d.newPeople.size + " 位首次贡献" : view.periodName + "没有提交";
     $("day-meta").textContent = meta + (playing && d.commits.length ? " · 暂停可查看明细" : "");
     $("people").replaceChildren(); $("commits").replaceChildren();
     if (!playing) {
@@ -242,7 +273,7 @@
         Math.abs(distance(b.day)) < Math.abs(distance(a.day)) ? b : a);
       const diff = distance(nearest.day);
       $("release").textContent = nearest.tag;
-      $("release-date").textContent = date(nearest.day) + " · " + (diff === 0 ? (view.weekly ? "本周发布" : "当天发布") :
+      $("release-date").textContent = date(nearest.day) + " · " + (diff === 0 ? view.periodName + "发布" :
         diff > 0 ? diff + " 天后发布" : -diff + " 天前发布");
     }
   }
@@ -265,14 +296,14 @@
     playing = true; previous = null; renderPeriod(true); frame = requestAnimationFrame(tick);
   };
   function updateControls() {
-    const unit = view.weekly ? "周" : "日";
+    const unit = view.unit;
     $("seek").max = view.last;
     $("unit").textContent = "次提交 / " + unit;
-    $("detail-title").textContent = view.weekly ? "本周记录" : "当天记录";
+    $("detail-title").textContent = view.periodName + "记录";
     $("peak").title = label(view.periods[view.peakIndex]) + " · " + view.peak + " 次提交";
     $("wave").setAttribute("aria-label", "每" + unit + "提交曲线，点击可暂停");
   }
-  // Keep the selected calendar date when switching back from its week.
+  // Keep the selected calendar date when switching between intervals.
   let anchor = view.periods[clamp(Math.round(position))].start;
   $("interval").onchange = event => {
     const current = view.periods[clamp(Math.round(position))];

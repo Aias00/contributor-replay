@@ -21,24 +21,24 @@
       </div>
       <p id="overview-help"><span class="window-key"></span>下方显示的时段 <span class="release-key"></span>正式版本 <span>点击或拖动可定位</span></p>
     </div>
-    <div class="readout"><div><span class="status"><i></i>局部心电图 · <span id="state">每周提交</span></span><strong id="date"></strong></div><div class="quantity"><b id="count">0</b><span id="unit">次提交 / 周</span></div></div>
-    <canvas id="wave" aria-label="每周提交曲线，点击日期可暂停，下方时间轴支持键盘定位"></canvas>
+    <div class="readout"><div><span class="status"><i></i>局部心电图 · <span id="state">每月提交</span></span><strong id="date"></strong></div><div class="quantity"><b id="count">0</b><span id="unit">次提交 / 月</span></div></div>
+    <canvas id="wave" aria-label="每月提交曲线，点击日期可暂停，下方时间轴支持键盘定位"></canvas>
     <div class="rail">
       <div class="transport">
         <button id="toggle" type="button">播放</button>
-        <select id="interval" aria-label="汇总周期"><option value="week" selected>按周</option><option value="day">按天</option></select>
+        <select id="interval" aria-label="汇总周期"><option value="month" selected>按月</option><option value="week">按周</option><option value="day">按天</option></select>
         <select id="speed" aria-label="播放速度"><option value="0.5">0.5× 慢速</option><option value="1" selected>1× 常速</option><option value="2">2× 快速</option></select>
         <button id="peak" type="button">定位最高峰</button><span id="elapsed"></span>
       </div>
     </div>
   </section>
   <section class="detail" aria-label="选中日期的贡献详情">
-    <div><h2 id="detail-title">本周记录</h2><p class="muted" id="day-meta"></p><div id="people"></div><ol id="commits"></ol></div>
+    <div><h2 id="detail-title">本月记录</h2><p class="muted" id="day-meta"></p><div id="people"></div><ol id="commits"></ol></div>
     <aside><h2>最近的版本节点</h2><p id="release"></p><p class="muted" id="release-date"></p></aside>
   </section>
   <footer><span id="totals"></span><a href="../index.html">查看头像拼图版 ↗</a></footer>
 </main>
-<noscript>请启用 JavaScript 查看每周提交曲线。</noscript>
-<script src="../project.js"></script><script src="../data.js"></script><script src="ecg.js?v=2"></script>
+<noscript>请启用 JavaScript 查看每月提交曲线。</noscript>
+<script src="../project.js"></script><script src="../data.js"></script><script src="ecg.js?v=3"></script>
 </body>
 </html>
