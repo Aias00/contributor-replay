@@ -19,6 +19,8 @@
   if (!root || !window.ResizeObserver) return;
   const project = window.replayProject;
   const repoUrl = "https://github.com/" + project.github;
+  const ecgLink = document.getElementById("ecg-link");
+  if (ecgLink && project.hasECG) ecgLink.hidden = false;
   document.title = project.name + " · 贡献者回放";
   document.getElementById("project-name").textContent = project.name;
   document.getElementById("project-ref").textContent = project.github + " · " + project.ref;

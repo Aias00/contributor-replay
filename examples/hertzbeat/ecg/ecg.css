@@ -29,3 +29,6 @@ header,.intro,.readout,.bounds,footer{justify-content:space-between}header{paddi
 .window-key{width:12px;height:9px;border:1px solid #e8c6f4;background:#d798f622}
 .release-key{width:3px;height:9px;background:#f5d5a2;margin-left:8px}
 @media(max-width:650px){.history{padding:12px 14px 10px}.history-heading>span{font-size:10px}.history .scrub{height:106px}}
+
+#release-key:not([hidden]){display:inline-flex;align-items:center;gap:5px}
+.detail:has(#release-panel[hidden]){grid-template-columns:minmax(0,1fr)}

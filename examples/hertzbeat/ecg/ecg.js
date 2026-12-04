@@ -71,6 +71,10 @@
     return start + " – " + (start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end);
   }
   const github = "https://github.com/" + project.github;
+  document.title = "贡献心电图 · " + project.name;
+  $("project-name").textContent = project.name;
+  $("source").textContent = project.github + " · " + project.ref + " ↗";
+  $("release-panel").hidden = $("release-key").hidden = !releases.length;
   $("source").href = github + "/commit/" + data.head;
   $("logo").src = $("favicon").href = project.logo;
   $("start").textContent = date(first);
@@ -116,7 +120,7 @@
     const {g, w, h} = context($("overview"));
     const {periods, peak, last, indexOf} = view;
     const top = 25, bottom = h - 23, usable = bottom - top;
-    const x = i => i / Math.max(1, last) * (w - 1);
+    const x = i => last ? i / last * (w - 1) : w / 2;
     const columns = Math.max(1, Math.min(periods.length, Math.floor(w)));
     const bins = new Uint32Array(columns);
     periods.forEach((period, i) => {
@@ -139,7 +143,7 @@
     const barWidth = Math.max(1, (w - 1) / Math.max(1, columns - 1) * .86);
     g.fillStyle = "#c38ed6";
     bins.forEach((n, bin) => {
-      const center = bin / Math.max(1, columns - 1) * (w - 1);
+      const center = columns > 1 ? bin / (columns - 1) * (w - 1) : w / 2;
       if (n) g.fillRect(center - barWidth / 2, bottom - usable * n / peak, barWidth, usable * n / peak);
     });
     g.fillStyle = "#f5d5a2";
@@ -164,7 +168,7 @@
     const x = day => left + (day - begin) * scale;
     viewport = {left, right, begin, scale};
     const from = clamp(begin) / Math.max(1, last) * 100;
-    const to = clamp(begin + span) / Math.max(1, last) * 100;
+    const to = last ? clamp(begin + span) / last * 100 : 100;
     const style = "left:" + from.toFixed(2) + "%;width:" + (to - from).toFixed(2) + "%";
     if (style !== overviewWindow) {
       $("window").style.cssText = style;
