@@ -4,43 +4,57 @@
   const project = window.replayProject;
   const $ = id => document.getElementById(id);
   const DAY = 86400;
-  const DURATION = 45000;
+  const BEAT_MS = 2000;
   const dayOf = timestamp => Math.floor(timestamp / DAY);
   const first = dayOf(data.commits[0][0]);
-  const last = dayOf(data.commits[data.commits.length - 1][0]) - first;
-  const date = offset => new Date((first + offset) * DAY * 1000).toISOString().slice(0, 10);
-  const days = Array.from({length: last + 1}, () => ({
-    commits: [], people: new Set(), newPeople: new Set()
-  }));
-  const seen = new Set();
-  for (const [time, hash, ...people] of data.commits) {
-    const d = days[dayOf(time) - first];
-    d.commits.push(hash);
-    for (const id of people) {
-      d.people.add(id);
-      if (!seen.has(id)) d.newPeople.add(id);
-      seen.add(id);
+  const finalDay = dayOf(data.commits[data.commits.length - 1][0]);
+  const date = day => new Date(day * DAY * 1000).toISOString().slice(0, 10);
+  const releases = data.releases.map(([time, tag]) => ({day: dayOf(time), tag}));
+
+  function buildSeries(size) {
+    // 1970-01-01 was a Thursday. Anchor seven-day buckets to Monday in UTC.
+    const origin = size === 7 ? first - (first + 3) % 7 : first;
+    const indexOf = day => Math.floor((day - origin) / size);
+    const periods = Array.from({length: indexOf(finalDay) + 1}, (_, i) => ({
+      start: Math.max(first, origin + i * size),
+      end: Math.min(finalDay, origin + (i + 1) * size - 1),
+      commits: [], people: new Set(), newPeople: new Set()
+    }));
+    const seen = new Set();
+    for (const [time, hash, ...people] of data.commits) {
+      const period = periods[indexOf(dayOf(time))];
+      period.commits.push(hash);
+      for (const id of people) {
+        period.people.add(id);
+        if (!seen.has(id)) period.newPeople.add(id);
+        seen.add(id);
+      }
     }
+    const peakIndex = periods.reduce((best, d, i) =>
+      d.commits.length > periods[best].commits.length ? i : best, 0);
+    return {periods, indexOf, peakIndex, peak: periods[peakIndex].commits.length,
+      weekly: size === 7, last: periods.length - 1};
   }
-  const peakDay = days.reduce((best, d, i) => d.commits.length > days[best].commits.length ? i : best, 0);
-  const peak = days[peakDay].commits.length;
-  const releases = data.releases.map(([time, tag]) => ({day: dayOf(time) - first, tag}));
+  const series = {week: buildSeries(7), day: buildSeries(1)};
+  let view = series.week;
+  let speed = 1;
+  const label = period => view.weekly ? date(period.start) + " – " +
+    (date(period.end).slice(0, 4) === date(period.start).slice(0, 4) ? date(period.end).slice(5) : date(period.end)) :
+    date(period.start);
   const github = "https://github.com/" + project.github;
   $("source").href = github + "/commit/" + data.head;
   $("logo").src = $("favicon").href = project.logo;
-  $("start").textContent = date(0);
-  $("end").textContent = date(last);
-  $("seek").max = last;
+  $("start").textContent = date(first);
+  $("end").textContent = date(finalDay);
   $("totals").textContent = data.commits.length.toLocaleString("zh-CN") + " 次提交 · " +
-    seen.size + " 位贡献者 · " + releases.length + " 个版本";
-  $("peak").title = date(peakDay) + " · " + peak + " 次提交";
+    data.p.length + " 位贡献者 · " + releases.length + " 个版本";
 
-  const clamp = value => Math.min(last, Math.max(0, value));
+  const clamp = value => Math.min(view.last, Math.max(0, value));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let position = reduced.matches ? peakDay : 0;
+  let position = reduced.matches ? view.peakIndex : 0;
   let playing = !reduced.matches;
-  let frame = 0, previous = null, shownDay = -1, shownPlaying;
-  let viewport;
+  let frame = 0, previous = null, shownIndex = -1, shownPlaying;
+  let viewport, overviewWindow = "";
   const pictures = new Map();
   const initial = id => Array.from(data.p[id][0])[0] || "·";
 
@@ -71,28 +85,62 @@
 
   function drawOverview() {
     const {g, w, h} = context($("overview"));
-    // Keep even narrow bursts visible when several days fall in one pixel.
-    const bins = new Uint32Array(Math.max(1, Math.floor(w)));
-    days.forEach((day, i) => {
-      const x = Math.round(i / Math.max(1, last) * (bins.length - 1));
-      bins[x] = Math.max(bins[x], day.commits.length);
+    const {periods, peak, last, indexOf} = view;
+    const top = 25, bottom = h - 23, usable = bottom - top;
+    const x = i => i / Math.max(1, last) * (w - 1);
+    const columns = Math.max(1, Math.min(periods.length, Math.floor(w)));
+    const bins = new Uint32Array(columns);
+    periods.forEach((period, i) => {
+      const bin = Math.round(i / Math.max(1, last) * (columns - 1));
+      bins[bin] = Math.max(bins[bin], period.commits.length);
     });
-    g.fillStyle = "#b483c7";
-    bins.forEach((n, x) => { const v = 1 + n / peak * (h - 9); g.fillRect(x, h - v, 1, v); });
-    g.fillStyle = "#f6d7a5";
-    releases.forEach(r => g.fillRect(r.day / Math.max(1, last) * (w - 1), 0, 2, 5));
+    g.fillStyle = "#594363"; g.fillRect(0, bottom, w, 1);
+    g.font = "11px ui-monospace, monospace";
+    let year = "", lastTick = -50;
+    periods.forEach((p, i) => {
+      const current = date(p.start).slice(0, 4);
+      if (year === current) return;
+      year = current;
+      const px = x(i);
+      g.fillStyle = "#594363"; g.fillRect(px, top, 1, usable + 4);
+      if (px - lastTick < 36 || px > w - 32) return;
+      g.fillStyle = "#d9c8df"; g.textAlign = "left"; g.fillText(year, px + 2, h - 5);
+      lastTick = px;
+    });
+    const barWidth = w / columns;
+    g.fillStyle = "#c38ed6";
+    bins.forEach((n, bin) => {
+      if (n) g.fillRect(bin * barWidth, bottom - usable * n / peak,
+        Math.max(1, barWidth * .86), usable * n / peak);
+    });
+    g.fillStyle = "#f5d5a2";
+    releases.forEach(r => g.fillRect(x(indexOf(r.day)), bottom + 1, 2, 5));
+    const peakX = x(view.peakIndex);
+    g.fillStyle = "#f5dbff";
+    g.beginPath(); g.arc(peakX, top, 2.6, 0, Math.PI * 2); g.fill();
+    const title = "峰值 " + peak + " 次/" + (view.weekly ? "周" : "日");
+    const titleX = Math.max(0, Math.min(w - g.measureText(title).width, peakX - 18));
+    g.textAlign = "left"; g.fillText(title, titleX, top - 8);
   }
 
-  // X offsets are fractions of one UTC day; the R peak is the day's true count.
+  // X offsets are fractions of one period; the R peak is its commit count.
   const beat = [[-.5,0],[-.32,0],[-.24,.09],[-.17,0],[-.08,-.09],[0,1],[.085,-.2],[.16,0],[.27,.14],[.38,0],[.5,0]];
   function drawWave() {
+    const {periods, peak, last, indexOf, weekly} = view;
     const {g, w, h} = context($("wave"));
     const left = 35, right = w - 16, base = h * .75, amp = base - 48;
-    const span = Math.min(last + 1, Math.max(12, Math.round((right - left) / 21)));
+    const span = Math.min(last + 1, Math.max(7, Math.round((right - left) / (weekly ? 38 : 21))));
     const begin = Math.max(-.5, Math.min(last + .5 - span, position - span * .77));
     const scale = (right - left) / span;
     const x = day => left + (day - begin) * scale;
     viewport = {left, right, begin, scale};
+    const from = clamp(begin) / Math.max(1, last) * 100;
+    const to = clamp(begin + span) / Math.max(1, last) * 100;
+    const style = "left:" + from.toFixed(2) + "%;width:" + (to - from).toFixed(2) + "%";
+    if (style !== overviewWindow) {
+      $("window").style.cssText = style;
+      overviewWindow = style;
+    }
     const lo = Math.max(0, Math.floor(begin)), hi = Math.min(last, Math.ceil(begin + span));
     const headX = x(position);
     g.font = "11px ui-monospace, monospace";
@@ -106,15 +154,17 @@
     g.beginPath(); g.rect(left, 0, right - left, h); g.clip();
     for (let i = lo; i <= hi; i++) {
       const px = x(i);
-      g.fillStyle = i % 7 === 0 ? "#413249" : "#31253b";
+      const major = i % (weekly ? 4 : 7) === 0;
+      g.fillStyle = major ? "#413249" : "#31253b";
       g.fillRect(px, 12, 1, base + amp * .21 - 12);
-      if (i % 7 === 0) {
-        g.fillStyle = "#bcabc5"; g.textAlign = "center"; g.fillText(date(i).slice(5), px, h - 8);
+      if (major) {
+        g.fillStyle = "#bcabc5"; g.textAlign = "center"; g.fillText(date(periods[i].start).slice(5), px, h - 8);
       }
     }
     releases.forEach(r => {
-      if (r.day < lo || r.day > hi) return;
-      const px = x(r.day);
+      const idx = indexOf(r.day);
+      if (idx < lo || idx > hi) return;
+      const px = x(idx);
       g.strokeStyle = "#d9b67e"; g.setLineDash([3, 5]); g.beginPath();
       g.moveTo(px, 17); g.lineTo(px, base); g.stroke(); g.setLineDash([]);
       g.fillStyle = "#f5d5a2"; g.textAlign = "left"; g.fillText(r.tag, px + 4, 14);
@@ -122,7 +172,7 @@
     const trace = new Path2D();
     trace.moveTo(x(lo - .5), base);
     for (let i = lo; i <= hi; i++) {
-      const amplitude = amp * days[i].commits.length / peak;
+      const amplitude = amp * periods[i].commits.length / peak;
       for (const [dx, dy] of beat) trace.lineTo(x(i + dx), base - dy * amplitude);
     }
     g.lineJoin = "round"; g.strokeStyle = "#6a5376"; g.lineWidth = 1.25; g.stroke(trace);
@@ -134,11 +184,11 @@
     // Show the most recent arrivals first and leave space between labels.
     let nextLabel = right + 1;
     for (let i = Math.min(hi, Math.floor(position)); i >= lo; i--) {
-      const newcomers = days[i].newPeople;
+      const newcomers = periods[i].newPeople;
       if (!newcomers.size) continue;
       const px = x(i);
       if (px < left + 14 || px + 16 > nextLabel) continue;
-      const y = Math.max(34, base - amp * days[i].commits.length / peak - 25);
+      const y = Math.max(34, base - amp * periods[i].commits.length / peak - 25);
       const id = newcomers.values().next().value;
       const img = portrait(id);
       g.save(); g.beginPath(); g.arc(px, y, 11, 0, Math.PI * 2); g.clip();
@@ -154,17 +204,18 @@
     g.restore();
   }
 
-  function renderDay(force = false) {
+  function renderPeriod(force = false) {
     const i = clamp(Math.round(position));
-    if (!force && i === shownDay && playing === shownPlaying) return;
-    shownDay = i; shownPlaying = playing;
-    const d = days[i];
-    $("seek").value = i; $("seek").setAttribute("aria-valuetext", date(i) + "，" + d.commits.length + " 次提交");
-    $("date").textContent = date(i); $("count").textContent = d.commits.length;
-    $("toggle").textContent = playing ? "暂停" : position >= last ? "重播" : "播放";
+    if (!force && i === shownIndex && playing === shownPlaying) return;
+    shownIndex = i; shownPlaying = playing;
+    const d = view.periods[i];
+    const periodLabel = label(d);
+    $("seek").value = i; $("seek").setAttribute("aria-valuetext", periodLabel + "，" + d.commits.length + " 次提交");
+    $("date").textContent = periodLabel; $("count").textContent = d.commits.length;
+    $("toggle").textContent = playing ? "暂停" : position >= view.last ? "重播" : "播放";
     $("state").textContent = playing ? "播放中 · UTC" : "已暂停 · UTC";
-    $("elapsed").textContent = (position / Math.max(1, last) * 45).toFixed(0) + " / 45 秒";
-    const meta = d.commits.length ? d.people.size + " 位贡献者 · " + d.newPeople.size + " 位首次贡献" : "当天没有提交";
+    $("elapsed").textContent = (i + 1) + " / " + view.periods.length + (view.weekly ? " 周" : " 天");
+    const meta = d.commits.length ? d.people.size + " 位贡献者 · " + d.newPeople.size + " 位首次贡献" : (view.weekly ? "本周没有提交" : "当天没有提交");
     $("day-meta").textContent = meta + (playing && d.commits.length ? " · 暂停可查看明细" : "");
     $("people").replaceChildren(); $("commits").replaceChildren();
     if (!playing) {
@@ -186,32 +237,56 @@
       }
     }
     if (releases.length) {
-      const nearest = releases.reduce((a, b) => Math.abs(b.day - i) < Math.abs(a.day - i) ? b : a);
-      const diff = nearest.day - i;
+      const distance = day => day < d.start ? day - d.start : Math.max(0, day - d.end);
+      const nearest = releases.reduce((a, b) =>
+        Math.abs(distance(b.day)) < Math.abs(distance(a.day)) ? b : a);
+      const diff = distance(nearest.day);
       $("release").textContent = nearest.tag;
-      $("release-date").textContent = date(nearest.day) + " · " + (diff === 0 ? "当天发布" :
+      $("release-date").textContent = date(nearest.day) + " · " + (diff === 0 ? (view.weekly ? "本周发布" : "当天发布") :
         diff > 0 ? diff + " 天后发布" : -diff + " 天前发布");
     }
   }
 
   function tick(now) {
     if (!playing) return;
-    if (previous !== null) position = clamp(position + (now - previous) / DURATION * last);
+    if (previous !== null) position = clamp(position + (now - previous) / BEAT_MS * speed);
     previous = now;
-    if (position >= last) playing = false;
-    drawWave(); renderDay();
+    if (position >= view.last) playing = false;
+    drawWave(); renderPeriod();
     if (playing) frame = requestAnimationFrame(tick);
   }
   function select(pos) {
     cancelAnimationFrame(frame); playing = false; previous = null; position = clamp(pos);
-    drawWave(); renderDay(true);
+    drawWave(); renderPeriod(true);
   }
   $("toggle").onclick = () => {
     if (playing) { select(position); return; }
-    if (position >= last) position = 0;
-    playing = true; previous = null; renderDay(true); frame = requestAnimationFrame(tick);
+    if (position >= view.last) position = 0;
+    playing = true; previous = null; renderPeriod(true); frame = requestAnimationFrame(tick);
   };
-  $("peak").onclick = () => select(peakDay);
+  function updateControls() {
+    const unit = view.weekly ? "周" : "日";
+    $("seek").max = view.last;
+    $("unit").textContent = "次提交 / " + unit;
+    $("detail-title").textContent = view.weekly ? "本周记录" : "当天记录";
+    $("peak").title = label(view.periods[view.peakIndex]) + " · " + view.peak + " 次提交";
+    $("wave").setAttribute("aria-label", "每" + unit + "提交曲线，点击可暂停");
+  }
+  // Keep the selected calendar date when switching back from its week.
+  let anchor = view.periods[clamp(Math.round(position))].start;
+  $("interval").onchange = event => {
+    const current = view.periods[clamp(Math.round(position))];
+    anchor = Math.max(current.start, Math.min(current.end, anchor));
+    view = series[event.target.value];
+    position = view.indexOf(anchor);
+    previous = null;
+    updateControls(); drawOverview(); drawWave(); renderPeriod(true);
+  };
+  $("speed").onchange = event => {
+    speed = Number(event.target.value);
+    previous = null;
+  };
+  $("peak").onclick = () => select(view.peakIndex);
   $("seek").addEventListener("pointerdown", () => select(position));
   $("seek").oninput = event => select(Number(event.target.value));
   $("wave").onclick = event => {
@@ -222,6 +297,6 @@
   reduced.addEventListener("change", () => { if (reduced.matches) select(position); });
   document.addEventListener("visibilitychange", () => { previous = null; });
   new ResizeObserver(() => { drawOverview(); drawWave(); }).observe($("wave"));
-  drawOverview(); drawWave(); renderDay();
+  updateControls(); drawOverview(); drawWave(); renderPeriod();
   if (playing) frame = requestAnimationFrame(tick);
 })();
