@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6fa">
+  <title>年度贡献 · Replay Studio</title>
+  <link rel="stylesheet" href="./player.css">
+  <script src="./player.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="wordmark" href="../../"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Replay Studio</a>
+      <a class="back-link" href="../../#archive">作品库 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="load-status" id="loading" role="status" hidden>正在读取年度贡献…</p>
+    <section class="load-status" id="failure" hidden>
+      <h1>无法打开年度贡献</h1>
+      <p id="error-message" role="alert"></p>
+      <button type="button" id="retry">重新加载</button>
+    </section>
+    <noscript><p class="load-status">请启用 JavaScript 以查看年度贡献。</p></noscript>
+
+    <article id="player" hidden>
+      <header class="intro">
+        <div>
+          <a class="profile mono" id="profile" rel="noopener noreferrer"></a>
+          <h1><span id="year"></span> 年度贡献</h1>
+          <p class="snapshot" id="snapshot"></p>
+        </div>
+        <dl class="metrics" aria-label="年度贡献统计">
+          <div><dt>总贡献</dt><dd><span id="total"></span><small>次</small></dd></div>
+          <div><dt>活跃天数</dt><dd><span id="active-days"></span><small>天</small></dd></div>
+          <div><dt>最长连续</dt><dd><span id="longest-streak"></span><small>天</small></dd></div>
+        </dl>
+      </header>
+
+      <section class="screen" aria-labelledby="view-title">
+        <header class="screen-header">
+          <div class="view-heading">
+            <h2 id="view-title">贡献地形</h2>
+            <div class="view-switch" role="group" aria-label="贡献视图">
+              <button type="button" data-view="terrain" aria-pressed="true">3D 地形</button>
+              <button type="button" data-view="calendar" aria-pressed="false">2D 日历</button>
+            </div>
+          </div>
+          <div class="day-detail">
+            <time class="mono" id="detail-date"></time>
+            <span id="detail-count"></span>
+          </div>
+        </header>
+
+        <div class="plot-scroll" id="plot-scroll">
+          <svg id="plot" role="group" aria-labelledby="view-title" aria-describedby="keyboard-help"></svg>
+        </div>
+
+        <div class="screen-footer">
+          <ul class="legend" aria-label="每日贡献次数">
+            <li><span class="swatch level-0" aria-hidden="true"></span>0</li>
+            <li><span class="swatch level-1" aria-hidden="true"></span>1–3</li>
+            <li><span class="swatch level-2" aria-hidden="true"></span>4–7</li>
+            <li><span class="swatch level-3" aria-hidden="true"></span>8–15</li>
+            <li><span class="swatch level-4" aria-hidden="true"></span>16+</li>
+            <li><span class="swatch level-future" aria-hidden="true"></span>未来日期</li>
+            <li id="legend-unplayed" hidden><span class="swatch level-unplayed" aria-hidden="true"></span>尚未回放</li>
+          </ul>
+          <p class="keyboard-help" id="keyboard-help"><span class="scroll-help">横向滚动查看全年。</span>点选日期，或聚焦后用方向键浏览。</p>
+        </div>
+      </section>
+
+      <section class="replay" aria-label="按周回放">
+        <div class="replay-controls" role="group" aria-label="回放控制">
+          <button type="button" class="play-button" id="play"><span id="play-icon" aria-hidden="true">▶</span><span id="play-label">按周回放</span></button>
+          <button type="button" id="restart">从头开始</button>
+          <button type="button" id="overview" aria-pressed="true">全年总览</button>
+        </div>
+        <div class="replay-progress">
+          <p id="replay-state" class="mono" hidden></p>
+          <progress id="progress" aria-label="周回放进度" hidden></progress>
+        </div>
+        <p id="announcement" class="sr-only" role="status"></p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>
