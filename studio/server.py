@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from generate import generate
+from generate import RateLimited, generate
 from example import seed
 
 
@@ -48,7 +48,10 @@ def init():
         conn.execute("""CREATE TABLE IF NOT EXISTS works (
             id TEXT PRIMARY KEY, repo TEXT NOT NULL, ref TEXT NOT NULL, effects TEXT NOT NULL,
             status TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL,
-            head TEXT, people INTEGER, commits INTEGER, requester TEXT NOT NULL DEFAULT '')""")
+            head TEXT, people INTEGER, commits INTEGER, requester TEXT NOT NULL DEFAULT '',
+            retry_at INTEGER NOT NULL DEFAULT 0)""")
+        if "retry_at" not in {row[1] for row in conn.execute("PRAGMA table_info(works)")}:
+            conn.execute("ALTER TABLE works ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS works_created ON works(created DESC,id DESC)")
         conn.execute("UPDATE works SET status='queued',message='服务已恢复，即将继续生成' WHERE status='running'")
 
@@ -116,7 +119,8 @@ def submit(payload, client):
 def claim():
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT * FROM works WHERE status='queued' ORDER BY created,id LIMIT 1").fetchone()
+        row = conn.execute("SELECT * FROM works WHERE status='queued' AND retry_at<=? ORDER BY created,id LIMIT 1",
+                           (int(time.time()),)).fetchone()
         if row:
             conn.execute("UPDATE works SET status='running',message='正在读取仓库' WHERE id=?", (row["id"],))
             return public(row)
@@ -131,19 +135,26 @@ def complete(job):
         with db() as conn:
             conn.execute("UPDATE works SET message=? WHERE id=?", (message[:300], ident))
 
+    deferred = False
     try:
         if not final.exists():
-            if staging.exists():
-                shutil.rmtree(staging)
-            staging.mkdir()
+            staging.mkdir(exist_ok=True)
             site = staging / "site"
-            meta = generate(job["repo"], job["ref"], job["effects"], site, progress)
+            if site.exists():
+                shutil.rmtree(site)
+            meta = generate(job["repo"], job["ref"], job["effects"], site, progress,
+                            cache_dir=staging / "api-cache", cooldown_file=STATE / "github-next-request")
             (site / "snapshot.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
             site.rename(final)
         meta = json.loads((final / "snapshot.json").read_text(encoding="utf-8"))
         with db() as conn:
             conn.execute("""UPDATE works SET status='ready',message='已保存',repo=?,ref=?,head=?,people=?,commits=?
                 WHERE id=?""", (meta["repo"], meta["ref"], meta["head"], meta["people"], meta["commits"], ident))
+    except RateLimited as exc:
+        with db() as conn:
+            conn.execute("UPDATE works SET status='queued',retry_at=?,message=? WHERE id=?",
+                         (exc.retry_at, str(exc)[:300], ident))
+        deferred = True
     except Exception as exc:
         if isinstance(exc, (ValueError, RuntimeError)):
             message = str(exc)[:300]
@@ -153,7 +164,7 @@ def complete(job):
         with db() as conn:
             conn.execute("UPDATE works SET status='failed',message=? WHERE id=?", (message, ident))
     finally:
-        if staging.exists():
+        if staging.exists() and not deferred:
             shutil.rmtree(staging)
 
 
