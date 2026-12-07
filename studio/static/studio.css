@@ -13,3 +13,5 @@
 .annual-form{max-width:640px;border:1px solid var(--line);border-radius:16px;background:#fff}
 .annual-form>label:first-child{margin-top:0}
 .annual-form select{font:inherit;padding:7px 12px;border:1px solid #cad0dc;background:#fcfdff;border-radius:7px;color:var(--ink)}
+
+@media(max-width:600px){.nav .wrap{height:auto;min-height:55px;flex-wrap:wrap;gap:4px 12px;padding-block:7px}.nav nav{flex-wrap:wrap;gap:5px 12px}}

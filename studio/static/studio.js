@@ -1,15 +1,17 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团",calendar:"年度日历",terrain:"3D 地形"};
-  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain"};
+  const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团",calendar:"年度日历",terrain:"3D 地形",report:"年度报告"};
+  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain",report:"index.html"};
   const statuses = {queued:"排队中",running:"生成中",ready:"已保存",failed:"生成失败"};
   const workURL = id => "?work=" + encodeURIComponent(id);
   const current = new URL(location.href).searchParams.get("work");
   const num = n => Number(n).toLocaleString("zh-CN");
-  const annual = w => w.kind === "annual";
-  const title = w => annual(w) ? w.login + " · " + w.year + " 年度贡献" : w.repo;
-  const summary = w => annual(w)
+  const profile = w => w.kind === "annual" || w.kind === "report";
+  const reportMode = new URLSearchParams(location.search).get("kind") === "report";
+  const profileButtonLabel = reportMode ? "生成并保存年度报告" : "生成并保存年图";
+  const title = w => profile(w) ? w.login + " · " + w.year + (w.kind === "report" ? " 年度报告" : " 年度贡献") : w.repo;
+  const summary = w => profile(w)
     ? [num(w.total)+" 次贡献", num(w.active_days)+" 个活跃日", "最长连续 "+num(w.longest_streak)+" 天"]
     : [num(w.commits)+" 次提交", num(w.people)+" 位贡献者"];
   const node = (tag, text, cls) => {
@@ -46,10 +48,10 @@
     err.hidden=true; button.disabled=true; button.textContent="正在提交…";
     try {
       const work=await api("api/works",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({kind:"annual",login:$("login").value,year:Number($("year").value)})});
+        body:JSON.stringify({kind:reportMode ? "report" : "annual",login:$("login").value,year:Number($("year").value)})});
       location.assign(workURL(work.id));
     } catch (e) {
-      err.textContent=e.message; err.hidden=false; button.disabled=false; button.textContent="生成并保存年图";
+      err.textContent=e.message; err.hidden=false; button.disabled=false; button.textContent=profileButtonLabel;
     }
   });
 
@@ -85,22 +87,27 @@
     try {
       const w=await api("api/works/"+encodeURIComponent(current));
       document.title=title(w)+" · Replay Studio"; $("job-title").textContent=title(w);
-      document.querySelector(".back").href=annual(w) ? "?kind=annual" : "./";
+      document.querySelector(".back").href=profile(w) ? "?kind="+w.kind : "./";
       $("job-state").textContent=statuses[w.status] || w.status;
       $("job-message").textContent=w.message; $("job-actions").replaceChildren();
       $("job-meta").textContent=w.status==="ready"
-        ? (annual(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ")
+        ? (profile(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ")
         : w.effects.map(k=>labels[k]).join(" · ");
       if (w.status==="ready") {
         for (const k of w.effects) {
-          const link=node("a","播放"+labels[k],"button"); link.href="works/"+w.id+"/"+paths[k];
+          const link=node("a",k==="report" ? "阅读年度报告" : "播放"+labels[k],"button"); link.href="works/"+w.id+"/"+paths[k];
           $("job-actions").append(link);
+        }
+        if (w.kind==="annual") {
+          const next=node("a","生成这位用户的年度报告","secondary");
+          next.href="?"+new URLSearchParams({kind:"report",login:w.login,year:w.year});
+          $("job-actions").append(next);
         }
         list(true);
       } else if (w.status==="failed") {
         const retry=node("button","重新填写","secondary");
         retry.onclick=()=>{ const url=new URL("./",location.href);
-          url.search=new URLSearchParams(annual(w) ? {kind:"annual",login:w.login,year:w.year}
+          url.search=new URLSearchParams(profile(w) ? {kind:w.kind,login:w.login,year:w.year}
             : {repo:w.repo,ref:w.ref,effects:w.effects.join(",")}).toString();
           location.assign(url); };
         $("job-actions").append(retry);
@@ -117,12 +124,21 @@
     if (/^[0-9a-f]{32}$/.test(current)) loadWork(); else { $("job-title").textContent="作品地址无效"; $("copy").hidden=true; }
   } else {
     const params=new URLSearchParams(location.search);
-    if (params.get("kind")==="annual") {
+    if (reportMode || params.get("kind")==="annual") {
       $("builder").hidden=true; $("annual-builder").hidden=false;
-      document.title="个人年度贡献 · Replay Studio";
+      if (reportMode) {
+        $("profile-title").textContent="GitHub 年度报告";
+        $("profile-intro").textContent="选择用户和年份，回顾这一年参与了哪些仓库、提交过哪些关键改动。";
+        $("profile-hint").textContent="报告结合公开贡献日历和本人发起的公开 PR 生成，完成后保存在公开作品库。";
+        $("annual-submit").textContent=profileButtonLabel;
+        const modes=$("annual-builder").querySelector(".builder-modes");
+        modes.querySelector("[aria-current]").removeAttribute("aria-current");
+        modes.querySelector('a[href="?kind=report"]').setAttribute("aria-current","page");
+      }
+      document.title=$("profile-title").textContent+" · Replay Studio";
       const currentYear=new Date().getUTCFullYear();
       for (let year=currentYear; year>=2008; year--) $("year").add(new Option(year+" 年",String(year)));
-      const selected=Number(params.get("year"));
+      const selected=params.has("year") ? Number(params.get("year")) : (reportMode ? currentYear-1 : currentYear);
       if (Number.isInteger(selected) && selected>=2008 && selected<=currentYear) $("year").value=String(selected);
       $("login").value=params.get("login") || "";
     }

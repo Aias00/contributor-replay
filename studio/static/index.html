@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f6fa">
-<title>Replay Studio · GitHub 贡献回放</title><link rel="stylesheet" href="studio.css?v=2">
+<title>Replay Studio · GitHub 贡献回放</title><link rel="stylesheet" href="studio.css?v=3">
 </head>
 <body>
-<header class="nav"><div class="wrap"><a class="wordmark" href="./"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>Replay Studio</a><nav><a href="?kind=annual">个人年图</a><a href="./#archive">作品库</a><a href="https://github.com/Aias00/contributor-replay" rel="noopener" target="_blank">GitHub</a></nav></div></header>
+<header class="nav"><div class="wrap"><a class="wordmark" href="./"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>Replay Studio</a><nav><a href="?kind=report">年度报告</a><a href="?kind=annual">个人年图</a><a href="./#archive">作品库</a><a href="https://github.com/Aias00/contributor-replay" rel="noopener" target="_blank">GitHub</a></nav></div></header>
 <main class="wrap">
 <section id="builder">
   <div class="intro"><h1>GitHub 贡献回放</h1><p>从一份提交历史，生成可以播放、保存和分享的项目动画。</p></div>
-  <nav class="builder-modes" aria-label="作品类型"><a href="./" aria-current="page">项目动画</a><a href="?kind=annual">个人年度贡献</a></nav>
+  <nav class="builder-modes" aria-label="作品类型"><a href="./" aria-current="page">项目动画</a><a href="?kind=annual">个人年度贡献</a><a href="?kind=report">年度报告</a></nav>
   <div class="workspace">
     <form id="form" class="form">
       <h2>生成动画</h2>
@@ -34,14 +34,14 @@
   </div>
 </section>
 <section id="annual-builder" hidden>
-  <div class="intro"><h1>个人年度贡献</h1><p>把 GitHub 个人主页上的每日贡献，绘成一张可回放的年图。</p></div>
-  <nav class="builder-modes" aria-label="作品类型"><a href="./">项目动画</a><a href="?kind=annual" aria-current="page">个人年度贡献</a></nav>
+  <div class="intro"><h1 id="profile-title">个人年度贡献</h1><p id="profile-intro">把 GitHub 个人主页上的每日贡献，绘成一张可回放的年图。</p></div>
+  <nav class="builder-modes" aria-label="作品类型"><a href="./">项目动画</a><a href="?kind=annual" aria-current="page">个人年度贡献</a><a href="?kind=report">年度报告</a></nav>
   <form id="annual-form" class="form annual-form">
     <label for="login">GitHub 用户名</label>
     <input id="login" required autocomplete="off" spellcheck="false" maxlength="100" placeholder="用户名或个人主页网址">
     <label for="year">年份</label>
     <select id="year" required></select>
-    <p class="hint">生成后可切换年度日历与 3D 地形。作品会保存到公开作品库。</p>
+    <p class="hint" id="profile-hint">生成后可切换年度日历与 3D 地形。作品会保存到公开作品库。</p>
     <p id="annual-error" class="error" role="alert" hidden></p>
     <button type="submit" id="annual-submit" class="primary">生成并保存年图</button>
   </form>
@@ -57,5 +57,5 @@
 </section>
 </main>
 <footer class="wrap">Replay Studio <span>GitHub 提交历史可视化</span></footer>
-<script src="studio.js?v=2" defer></script><script src="preview.js?v=1" defer></script>
+<script src="studio.js?v=3" defer></script><script src="preview.js?v=1" defer></script>
 </body></html>

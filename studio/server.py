@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from generate import RateLimited, generate
 from example import seed
 from annual_calendar import generate_annual, normalize_profile
+from annual_report import generate_report
 
 
 ROOT = Path(__file__).resolve().parent
@@ -66,7 +67,7 @@ def public(row):
     result = dict(row)
     result.pop("requester", None)
     result["effects"] = json.loads(result["effects"])
-    if result["kind"] == "annual":
+    if result["kind"] in ("annual", "report"):
         result["login"] = result.pop("repo")
         result["year"] = int(result.pop("ref"))
         for key in ("people", "commits", "head"):
@@ -81,9 +82,9 @@ def normalize(payload):
     if not isinstance(payload, dict):
         raise ValueError("请提供 GitHub 仓库地址")
     kind = payload.get("kind", "repo")
-    if kind == "annual":
+    if kind in ("annual", "report"):
         login, year = normalize_profile(payload.get("login"), payload.get("year"))
-        return kind, login, str(year), json.dumps(["calendar", "terrain"])
+        return kind, login, str(year), json.dumps(["report"] if kind == "report" else ["calendar", "terrain"])
     if kind != "repo":
         raise ValueError("作品类型无效")
     value = payload.get("repo")
@@ -162,7 +163,10 @@ def complete(job):
             site = staging / "site"
             if site.exists():
                 shutil.rmtree(site)
-            if job["kind"] == "annual":
+            if job["kind"] == "report":
+                meta = generate_report(job["login"], job["year"], site, progress, staging=staging,
+                                       cooldown_file=STATE / "github-search-next-request")
+            elif job["kind"] == "annual":
                 meta = generate_annual(job["login"], job["year"], site, progress)
             else:
                 meta = generate(job["repo"], job["ref"], job["effects"], site, progress,
@@ -171,7 +175,7 @@ def complete(job):
             site.rename(final)
         meta = json.loads((final / "snapshot.json").read_text(encoding="utf-8"))
         with db() as conn:
-            if job["kind"] == "annual":
+            if job["kind"] in ("annual", "report"):
                 conn.execute("""UPDATE works SET status='ready',message='已保存',total=?,active_days=?,
                     longest_streak=? WHERE id=?""", (meta["total"], meta["active_days"], meta["longest_streak"], ident))
             else:

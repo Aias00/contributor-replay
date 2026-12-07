@@ -111,12 +111,12 @@ def rate_limit_delay(headers):
 
 
 class GitHub:
-    def __init__(self, cache_dir=None, cooldown_file=None):
+    def __init__(self, cache_dir=None, cooldown_file=None, *, anonymous=False):
         self.opener = build_opener(NoRedirects())
         self.cache_dir = cache_dir
         self.cooldown_file = cooldown_file
         self.next_request = 0
-        self.token = os.environ.get("STUDIO_GITHUB_TOKEN", "").strip()
+        self.token = "" if anonymous else os.environ.get("STUDIO_GITHUB_TOKEN", "").strip()
         if self.token:
             if not re.fullmatch(r"ghp_[A-Za-z0-9]{36}", self.token):
                 raise ValueError("STUDIO_GITHUB_TOKEN 仅支持未授予任何权限范围的 GitHub classic token")

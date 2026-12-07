@@ -88,7 +88,7 @@ def calendar_days(login, start, end):
     return days
 
 
-def generate_annual(login, year, output, progress):
+def calendar_snapshot(login, year, progress):
     login, year = normalize_profile(login, year)
     progress("正在读取 GitHub 个人主页的公开贡献日历")
     end = min(date(year, 12, 31), datetime.now(timezone.utc).date())
@@ -105,6 +105,11 @@ def generate_annual(login, year, output, progress):
             streak = 0
     summary = {"login": login, "year": year, "total": total, "active_days": active_days,
                "longest_streak": longest, "as_of": end.isoformat()}
+    return {**summary, "days": days}
+
+
+def generate_annual(login, year, output, progress):
+    calendar = calendar_snapshot(login, year, progress)
     shutil.copytree(PLAYER, output)
-    (output / "calendar.json").write_text(json.dumps({**summary, "days": days}), encoding="utf-8")
-    return {"kind": "annual", **summary}
+    (output / "calendar.json").write_text(json.dumps(calendar), encoding="utf-8")
+    return {"kind": "annual", **{k: v for k, v in calendar.items() if k != "days"}}
