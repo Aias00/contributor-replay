@@ -89,8 +89,8 @@ class NoRedirects(HTTPRedirectHandler):
 
 
 class RateLimited(ValueError):
-    def __init__(self, delay):
-        self.retry_at = math.ceil(time.time() + delay)
+    def __init__(self, delay, *, until=None):
+        self.retry_at = math.ceil(time.time() + delay if until is None else until)
         super().__init__(f"正在等待下一次 GitHub 请求，约 {delay} 秒后自动继续")
 
 
@@ -151,7 +151,7 @@ class GitHub:
             if value.isdecimal() and len(value) < 12:
                 self.next_request = max(self.next_request, int(value))
         if time.time() < self.next_request:
-            raise RateLimited(max(1, math.ceil(self.next_request - time.time())))
+            raise RateLimited(max(1, math.ceil(self.next_request - time.time())), until=self.next_request)
         headers = {
             "Accept": accept,
             "User-Agent": USER_AGENT,
@@ -182,7 +182,7 @@ class GitHub:
                 ):
                     delay = rate_limit_delay(exc.headers)
                     self.pace(time.time() + delay)
-                    raise RateLimited(delay) from None
+                    raise RateLimited(delay, until=self.next_request) from None
                 if missing is not None and exc.code in missing:
                     message = missing[exc.code]
                     if message is None:
@@ -195,11 +195,15 @@ class GitHub:
             raise ValueError("连接 GitHub API 失败或超时，请稍后重试") from None
         if len(body) > MAX_API_BYTES:
             raise ValueError("GitHub API 单页响应超过快照生成上限")
-        # Spread requests across the remaining hourly quota instead of exhausting it early.
+        # Preserve a reserve near exhaustion; allow short turns while the core bucket has headroom.
         remaining = headers.get("X-RateLimit-Remaining", "")
         reset = headers.get("X-RateLimit-Reset", "")
         if remaining.isdecimal() and reset.isdecimal() and len(reset) < 12:
             delay = (int(reset) - time.time()) / max(1, int(remaining))
+            limit = headers.get("X-RateLimit-Limit", "")
+            if (headers.get("X-RateLimit-Resource") == "core" and limit.isdecimal()
+                    and int(remaining) > max(2, math.ceil(int(limit) * 0.1))):
+                delay = min(delay, 2)
             if delay > 0:
                 self.pace(time.time() + max(1, delay))
         if cache_file is not None:

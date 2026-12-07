@@ -57,7 +57,8 @@ def init():
             conn.execute("ALTER TABLE works ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(works)")}
         for name, definition in (("kind", "TEXT NOT NULL DEFAULT 'repo'"), ("total", "INTEGER"),
-                                 ("active_days", "INTEGER"), ("longest_streak", "INTEGER")):
+                                 ("active_days", "INTEGER"), ("longest_streak", "INTEGER"),
+                                 ("last_page_at", "REAL NOT NULL DEFAULT 0")):
             if name not in columns:
                 conn.execute(f"ALTER TABLE works ADD COLUMN {name} {definition}")
         conn.execute("CREATE INDEX IF NOT EXISTS works_created ON works(created DESC,id DESC)")
@@ -67,6 +68,7 @@ def init():
 def public(row):
     result = dict(row)
     result.pop("requester", None)
+    result.pop("last_page_at", None)
     result["effects"] = json.loads(result["effects"])
     if result["status"] in ("queued", "running"):
         result["message"] = "生成中"
@@ -147,7 +149,8 @@ def submit(payload, client):
 def claim():
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT * FROM works WHERE status='queued' AND retry_at<=? ORDER BY created,id LIMIT 1",
+        row = conn.execute("""SELECT * FROM works WHERE status='queued' AND retry_at<=?
+                           ORDER BY max(created,last_page_at),created,id LIMIT 1""",
                            (int(time.time()),)).fetchone()
         if row:
             conn.execute("UPDATE works SET status='running',message='正在获取贡献数据' WHERE id=?", (row["id"],))
@@ -191,9 +194,14 @@ def complete(job):
                 conn.execute("""UPDATE works SET status='ready',message='已保存',repo=?,ref=?,head=?,people=?,commits=?
                     WHERE id=?""", (meta["repo"], meta["ref"], meta["head"], meta["people"], meta["commits"], ident))
     except RateLimited as exc:
+        # New pages are atomically installed in this directory. Reading cached pages or
+        # hitting the shared cooldown again does not advance its modification time.
+        cache = staging / "api-cache"
+        last_page_at = cache.stat().st_mtime if cache.is_dir() else 0
         with db() as conn:
-            conn.execute("UPDATE works SET status='queued',retry_at=?,message=? WHERE id=?",
-                         (exc.retry_at, str(exc)[:300], ident))
+            conn.execute("""UPDATE works SET status='queued',retry_at=?,message=?,
+                last_page_at=max(last_page_at,?) WHERE id=?""",
+                         (exc.retry_at, str(exc)[:300], last_page_at, ident))
         deferred = True
     except Exception as exc:
         if isinstance(exc, (ValueError, RuntimeError)):
@@ -216,7 +224,9 @@ def worker():
             if job:
                 complete(job)
                 continue
-            WAKE.wait(8)
+            with db() as conn:
+                next_due = conn.execute("SELECT min(retry_at) FROM works WHERE status='queued'").fetchone()[0]
+            WAKE.wait(8 if next_due is None else max(0, min(8, next_due - time.time())))
         except Exception:
             logging.exception("Worker loop")
             time.sleep(3)
