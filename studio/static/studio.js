@@ -2,7 +2,7 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团",calendar:"年度日历",terrain:"3D 地形",report:"年度报告"};
-  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain",report:"index.html"};
+  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain",report:"index.html?v=2"};
   const workURL = id => "?work=" + encodeURIComponent(id);
   const current = new URL(location.href).searchParams.get("work");
   const num = n => Number(n).toLocaleString("zh-CN");

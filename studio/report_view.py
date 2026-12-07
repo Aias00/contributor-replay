@@ -240,32 +240,6 @@ def _project_groups(pulls, start, cutoff):
     return sorted(projects.values(), key=lambda group: (-len(group), group[0]["repo"].lower()))
 
 
-def _pr_evidence(pull, cutoff):
-    repo = _repo_url(pull["repo"])
-    number = pull["number"]
-    url = f"{repo}/pull/{number}" if repo and type(number) is int and number > 0 else None
-    title = escape(pull["title"].strip()) or "无标题"
-    quote = _link(url, f'「<bdi>{title}</bdi>」')
-    return f"{quote}（已合并）" if _merged_by(pull, cutoff) else quote
-
-
-def _representative_titles(group, cutoff, count):
-    # Lead with an example merged by the cutoff. For a second example, favor
-    # a different title from the other end of the project's observed timeline.
-    ordered = sorted(group, key=lambda pull: (pull["created"], pull["number"]))
-    first = next((pull for pull in ordered if _merged_by(pull, cutoff)), ordered[0])
-    titles = [_pr_evidence(first, cutoff)]
-    if count > 1:
-        other = next(
-            (pull for pull in reversed(ordered)
-             if pull["title"].strip().casefold() != first["title"].strip().casefold()),
-            None,
-        )
-        if other is not None:
-            titles.append(_pr_evidence(other, cutoff))
-    return "和".join(titles)
-
-
 def _work_mix(pulls):
     # Count only explicit conventional-commit labels, without guessing from repository names.
     kinds = {"feat": "功能开发", "fix": "问题修复", "docs": "文档", "refactor": "重构",
@@ -296,27 +270,11 @@ def _project_story(groups, observed, cutoff, complete):
             f"在{population} {observed:,} 条公开 PR 涉及的 {len(groups):,} 个仓库中，"
             f"{repo} 收到 {len(first):,} 条，{rank}。"
         )
-    story = [
-        f'<p class="story">{focus}其中包括 {_representative_titles(first, cutoff, 2)}。</p>'
-    ]
-    if len(groups) > 1:
-        second = groups[1]
-        repo = _repo_label(second[0]["repo"])
-        evidence = _representative_titles(second, cutoff, 1)
-        remaining = observed - len(first) - len(second)
-        spread = (
-            f"其余 {remaining:,} 条分布在另外 {len(groups) - 2:,} 个仓库。"
-            if remaining else ""
-        )
-        story.append(
-            f'<p class="story">在 {repo} 发起的 {len(second):,} 条 PR 中，'
-            f'有 {evidence}。{spread}</p>'
-        )
     pulls = [pull for group in groups for pull in group]
     merged_count = sum(_merged_by(pull, cutoff) for pull in pulls)
-    story.append(f'<p class="story">截至 {_time(cutoff)}，已收录的 PR 中有 {merged_count:,} 条合并。'
-                 f'{_work_mix(pulls)}</p>')
-    return "\n".join(story)
+    return (f'<p class="story">{focus}</p>\n'
+            f'<p class="story">截至 {_time(cutoff)}，已收录的 PR 中有 {merged_count:,} 条合并。'
+            f'{_work_mix(pulls)}</p>')
 
 
 def _repo_table(groups, login, start, cutoff, label):
@@ -349,7 +307,7 @@ def _activity_sections(activity, login, start, cutoff):
     else:
         scope = (
             f"GitHub 搜索返回 {total:,} 条匹配，报告取得 {observed:,} 条明细。"
-            "明细未收齐，文中的项目分布、合并数和举例均以已收录的结果为准。"
+            "明细未收齐，文中的项目分布和合并数均以已收录的结果为准。"
         )
     if excluded:
         scope += f"有 {excluded:,} 条记录的发起账号不同或无法确认，已从仓库排名和统计中排除。"
