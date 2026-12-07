@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from generate import RateLimited, generate
 from example import seed
+from annual_calendar import generate_annual, normalize_profile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -52,6 +53,11 @@ def init():
             retry_at INTEGER NOT NULL DEFAULT 0)""")
         if "retry_at" not in {row[1] for row in conn.execute("PRAGMA table_info(works)")}:
             conn.execute("ALTER TABLE works ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0")
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(works)")}
+        for name, definition in (("kind", "TEXT NOT NULL DEFAULT 'repo'"), ("total", "INTEGER"),
+                                 ("active_days", "INTEGER"), ("longest_streak", "INTEGER")):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE works ADD COLUMN {name} {definition}")
         conn.execute("CREATE INDEX IF NOT EXISTS works_created ON works(created DESC,id DESC)")
         conn.execute("UPDATE works SET status='queued',message='服务已恢复，即将继续生成' WHERE status='running'")
 
@@ -60,12 +66,26 @@ def public(row):
     result = dict(row)
     result.pop("requester", None)
     result["effects"] = json.loads(result["effects"])
+    if result["kind"] == "annual":
+        result["login"] = result.pop("repo")
+        result["year"] = int(result.pop("ref"))
+        for key in ("people", "commits", "head"):
+            result.pop(key)
+    else:
+        for key in ("total", "active_days", "longest_streak"):
+            result.pop(key)
     return result
 
 
 def normalize(payload):
     if not isinstance(payload, dict):
         raise ValueError("请提供 GitHub 仓库地址")
+    kind = payload.get("kind", "repo")
+    if kind == "annual":
+        login, year = normalize_profile(payload.get("login"), payload.get("year"))
+        return kind, login, str(year), json.dumps(["calendar", "terrain"])
+    if kind != "repo":
+        raise ValueError("作品类型无效")
     value = payload.get("repo")
     if not isinstance(value, str):
         raise ValueError("请输入 GitHub 仓库名或 HTTPS 地址")
@@ -86,7 +106,7 @@ def normalize(payload):
     choices = payload.get("effects", list(MODES))
     if not isinstance(choices, list) or not choices or any(c not in MODES for c in choices):
         raise ValueError("请至少选择一种动画")
-    return repo.lower(), ref, json.dumps([m for m in MODES if m in choices])
+    return kind, repo.lower(), ref, json.dumps([m for m in MODES if m in choices])
 
 
 class Busy(Exception):
@@ -94,12 +114,12 @@ class Busy(Exception):
 
 
 def submit(payload, client):
-    repo, ref, effects = normalize(payload)
+    kind, repo, ref, effects = normalize(payload)
     now = int(time.time())
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        existing = conn.execute("""SELECT * FROM works WHERE repo=? AND ref=? AND effects=?
-            AND status IN ('queued','running') ORDER BY created DESC LIMIT 1""", (repo, ref, effects)).fetchone()
+        existing = conn.execute("""SELECT * FROM works WHERE kind=? AND repo=? AND ref=? AND effects=?
+            AND status IN ('queued','running') ORDER BY created DESC LIMIT 1""", (kind, repo, ref, effects)).fetchone()
         if existing:
             return public(existing)
         waiting = conn.execute("SELECT count(*) FROM works WHERE status IN ('queued','running')").fetchone()[0]
@@ -109,8 +129,8 @@ def submit(payload, client):
         if shutil.disk_usage(STATE).free < 512 * 1024**2:
             raise Busy("服务器可用空间不足，请稍后再试。")
         ident = uuid.uuid4().hex
-        conn.execute("""INSERT INTO works(id,repo,ref,effects,status,message,created,requester)
-                     VALUES(?,?,?,?,'queued','已加入生成队列',?,?)""", (ident, repo, ref, effects, now, client))
+        conn.execute("""INSERT INTO works(id,kind,repo,ref,effects,status,message,created,requester)
+                     VALUES(?,?,?,?,?,'queued','已加入生成队列',?,?)""", (ident, kind, repo, ref, effects, now, client))
         result = public(conn.execute("SELECT * FROM works WHERE id=?", (ident,)).fetchone())
     WAKE.set()
     return result
@@ -122,7 +142,7 @@ def claim():
         row = conn.execute("SELECT * FROM works WHERE status='queued' AND retry_at<=? ORDER BY created,id LIMIT 1",
                            (int(time.time()),)).fetchone()
         if row:
-            conn.execute("UPDATE works SET status='running',message='正在读取仓库' WHERE id=?", (row["id"],))
+            conn.execute("UPDATE works SET status='running',message='正在获取贡献数据' WHERE id=?", (row["id"],))
             return public(row)
 
 
@@ -142,14 +162,21 @@ def complete(job):
             site = staging / "site"
             if site.exists():
                 shutil.rmtree(site)
-            meta = generate(job["repo"], job["ref"], job["effects"], site, progress,
-                            cache_dir=staging / "api-cache", cooldown_file=STATE / "github-next-request")
+            if job["kind"] == "annual":
+                meta = generate_annual(job["login"], job["year"], site, progress)
+            else:
+                meta = generate(job["repo"], job["ref"], job["effects"], site, progress,
+                                cache_dir=staging / "api-cache", cooldown_file=STATE / "github-next-request")
             (site / "snapshot.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
             site.rename(final)
         meta = json.loads((final / "snapshot.json").read_text(encoding="utf-8"))
         with db() as conn:
-            conn.execute("""UPDATE works SET status='ready',message='已保存',repo=?,ref=?,head=?,people=?,commits=?
-                WHERE id=?""", (meta["repo"], meta["ref"], meta["head"], meta["people"], meta["commits"], ident))
+            if job["kind"] == "annual":
+                conn.execute("""UPDATE works SET status='ready',message='已保存',total=?,active_days=?,
+                    longest_streak=? WHERE id=?""", (meta["total"], meta["active_days"], meta["longest_streak"], ident))
+            else:
+                conn.execute("""UPDATE works SET status='ready',message='已保存',repo=?,ref=?,head=?,people=?,commits=?
+                    WHERE id=?""", (meta["repo"], meta["ref"], meta["head"], meta["people"], meta["commits"], ident))
     except RateLimited as exc:
         with db() as conn:
             conn.execute("UPDATE works SET status='queued',retry_at=?,message=? WHERE id=?",

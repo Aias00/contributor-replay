@@ -1,12 +1,17 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团"};
-  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html"};
+  const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团",calendar:"年度日历",terrain:"3D 地形"};
+  const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain"};
   const statuses = {queued:"排队中",running:"生成中",ready:"已保存",failed:"生成失败"};
   const workURL = id => "?work=" + encodeURIComponent(id);
   const current = new URL(location.href).searchParams.get("work");
   const num = n => Number(n).toLocaleString("zh-CN");
+  const annual = w => w.kind === "annual";
+  const title = w => annual(w) ? w.login + " · " + w.year + " 年度贡献" : w.repo;
+  const summary = w => annual(w)
+    ? [num(w.total)+" 次贡献", num(w.active_days)+" 个活跃日", "最长连续 "+num(w.longest_streak)+" 天"]
+    : [num(w.commits)+" 次提交", num(w.people)+" 位贡献者"];
   const node = (tag, text, cls) => {
     const el=document.createElement(tag); if (text !== undefined) el.textContent=text;
     if (cls) el.className=cls; return el;
@@ -35,6 +40,19 @@
     }
   });
 
+  $("annual-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button=$("annual-submit"), err=$("annual-error");
+    err.hidden=true; button.disabled=true; button.textContent="正在提交…";
+    try {
+      const work=await api("api/works",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({kind:"annual",login:$("login").value,year:Number($("year").value)})});
+      location.assign(workURL(work.id));
+    } catch (e) {
+      err.textContent=e.message; err.hidden=false; button.disabled=false; button.textContent="生成并保存年图";
+    }
+  });
+
   let offset=0, listing=false;
   async function list(reset) {
     if (listing) return;
@@ -45,12 +63,12 @@
       for (const w of page.items) {
         const card=node("a",undefined,"card"); card.href=workURL(w.id);
         const meta=node("div",undefined,"meta-row");
-        meta.append(node("span",num(w.commits)+" 次提交"),node("span",num(w.people)+" 位贡献者"));
+        summary(w).forEach(label=>meta.append(node("span",label)));
         const pills=node("div",undefined,"pills");
         w.effects.forEach(k=>pills.append(node("span",labels[k])));
         const stamp=new Date(w.created*1000), time=node("time",stamp.toLocaleDateString("zh-CN"));
         time.dateTime=stamp.toISOString();
-        card.append(node("h3",w.repo),meta,pills,time); $("list").append(card);
+        card.append(node("h3",title(w)),meta,pills,time); $("list").append(card);
       }
       offset+=page.items.length; $("more").hidden=!page.more;
       if (!offset) $("list").append(node("p","生成的作品会显示在这里。","hint"));
@@ -66,11 +84,12 @@
     if (document.hidden) { later(2500); return; }
     try {
       const w=await api("api/works/"+encodeURIComponent(current));
-      document.title=w.repo+" · Replay Studio"; $("job-title").textContent=w.repo;
+      document.title=title(w)+" · Replay Studio"; $("job-title").textContent=title(w);
+      document.querySelector(".back").href=annual(w) ? "?kind=annual" : "./";
       $("job-state").textContent=statuses[w.status] || w.status;
       $("job-message").textContent=w.message; $("job-actions").replaceChildren();
       $("job-meta").textContent=w.status==="ready"
-        ? [w.ref,w.head.slice(0,10),num(w.commits)+" 次提交",num(w.people)+" 位贡献者"].join(" · ")
+        ? (annual(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ")
         : w.effects.map(k=>labels[k]).join(" · ");
       if (w.status==="ready") {
         for (const k of w.effects) {
@@ -80,8 +99,10 @@
         list(true);
       } else if (w.status==="failed") {
         const retry=node("button","重新填写","secondary");
-        retry.onclick=()=>{ const url=new URL("./",location.href); url.searchParams.set("repo",w.repo);
-          url.searchParams.set("ref",w.ref); url.searchParams.set("effects",w.effects.join(",")); location.assign(url); };
+        retry.onclick=()=>{ const url=new URL("./",location.href);
+          url.search=new URLSearchParams(annual(w) ? {kind:"annual",login:w.login,year:w.year}
+            : {repo:w.repo,ref:w.ref,effects:w.effects.join(",")}).toString();
+          location.assign(url); };
         $("job-actions").append(retry);
       } else { later(2000); }
     } catch (e) { $("job-message").textContent=e.message; if (e.message.includes("未找到")) $("job-title").textContent="作品不存在"; else later(5000); }
@@ -96,6 +117,15 @@
     if (/^[0-9a-f]{32}$/.test(current)) loadWork(); else { $("job-title").textContent="作品地址无效"; $("copy").hidden=true; }
   } else {
     const params=new URLSearchParams(location.search);
+    if (params.get("kind")==="annual") {
+      $("builder").hidden=true; $("annual-builder").hidden=false;
+      document.title="个人年度贡献 · Replay Studio";
+      const currentYear=new Date().getUTCFullYear();
+      for (let year=currentYear; year>=2008; year--) $("year").add(new Option(year+" 年",String(year)));
+      const selected=Number(params.get("year"));
+      if (Number.isInteger(selected) && selected>=2008 && selected<=currentYear) $("year").value=String(selected);
+      $("login").value=params.get("login") || "";
+    }
     $("repo").value=params.get("repo") || ""; $("ref").value=params.get("ref") || "";
     if (params.has("effects")) { const wanted=params.get("effects").split(",");
       document.querySelectorAll("input[name=effect]").forEach(el=>el.checked=wanted.includes(el.value)); }
