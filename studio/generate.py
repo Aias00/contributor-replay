@@ -91,7 +91,7 @@ class NoRedirects(HTTPRedirectHandler):
 class RateLimited(ValueError):
     def __init__(self, delay):
         self.retry_at = math.ceil(time.time() + delay)
-        super().__init__(f"GitHub API rate limited; retrying automatically in about {delay} seconds")
+        super().__init__(f"正在等待下一次 GitHub 请求，约 {delay} 秒后自动继续")
 
 
 def rate_limit_delay(headers):

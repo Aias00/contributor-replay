@@ -12,9 +12,9 @@ MAX_PAGES = 1000 // PAGE_SIZE
 PULL_URL = re.compile(rf"https://github\.com/({OWNER}/[A-Za-z0-9_.-]{{1,100}})/pull/([1-9][0-9]*)")
 
 
-def pull_record(item, login, since, until):
+def pull_record(item, since, until):
     match = PULL_URL.fullmatch(item.get("html_url", ""))
-    if not match or item["user"]["login"].lower() != login:
+    if not match:
         raise ValueError("GitHub 返回了与查询不符的 PR")
     created = date.fromisoformat(item["created_at"][:10]).isoformat()
     if not since <= created <= until:
@@ -30,6 +30,7 @@ def public_activity(api, calendar, progress):
     params = {"q": f"is:public is:pr author:{login} created:{since}..{until}",
               "sort": "created", "order": "asc", "per_page": PAGE_SIZE}
     pulls = {}
+    excluded = set()
     complete = True
     total = None
     for page in range(1, MAX_PAGES + 1):
@@ -40,11 +41,16 @@ def public_activity(api, calendar, progress):
         if data["incomplete_results"] or total != data["total_count"]:
             complete = False
         for row in data["items"]:
-            record = pull_record(row, login, since, until)
+            # Search can include agent-created PRs associated with the human account.
+            if (row.get("user") or {}).get("login", "").lower() != login:
+                excluded.add(row["id"])
+                continue
+            record = pull_record(row, since, until)
             pulls[(record["repo"].lower(), record["number"])] = record
         if page * PAGE_SIZE >= total or len(data["items"]) < PAGE_SIZE:
             break
-    return {"total": total, "complete": complete and len(pulls) == total, "pulls": list(pulls.values())}
+    return {"total": total, "excluded": len(excluded), "complete": complete and len(pulls) + len(excluded) == total,
+            "pulls": list(pulls.values())}
 
 
 def generate_report(login, year, output, progress, *, staging, cooldown_file):
@@ -66,4 +72,4 @@ def generate_report(login, year, output, progress, *, staging, cooldown_file):
     (output / "index.html").write_text(render_report(calendar, activity), encoding="utf-8")
     return {"kind": "report", **{k: v for k, v in calendar.items() if k != "days"},
             "pr_matches": activity["total"], "pr_included": len(activity["pulls"]),
-            "pr_complete": activity["complete"]}
+            "pr_excluded": activity["excluded"], "pr_complete": activity["complete"]}

@@ -67,6 +67,10 @@ def public(row):
     result = dict(row)
     result.pop("requester", None)
     result["effects"] = json.loads(result["effects"])
+    if result["status"] == "queued" and result["retry_at"]:
+        remaining = max(0, result["retry_at"] - int(time.time()))
+        result["message"] = (f"已保留进度，约 {remaining} 秒后可继续请求 GitHub。" if remaining
+                             else "已到重试时间，正在等待继续生成。")
     if result["kind"] in ("annual", "report"):
         result["login"] = result.pop("repo")
         result["year"] = int(result.pop("ref"))

@@ -342,14 +342,17 @@ def _activity_sections(activity, login, start, cutoff):
     groups = _project_groups(activity["pulls"], start, cutoff)
     observed = sum(map(len, groups))
     total = activity["total"]
-    complete = activity["complete"] and observed == total
+    excluded = activity.get("excluded", 0)
+    complete = activity["complete"] and observed + excluded == total
     if complete:
-        scope = f"GitHub 搜索匹配 {total:,} 条公开 PR，明细已完整收录。"
+        scope = f"已核对 GitHub 搜索匹配的 {total:,} 条记录，其中 {observed:,} 条由该账号发起。"
     else:
         scope = (
             f"GitHub 搜索返回 {total:,} 条匹配，报告取得 {observed:,} 条明细。"
             "明细未收齐，文中的项目分布、合并数和举例均以已收录的结果为准。"
         )
+    if excluded:
+        scope += f"有 {excluded:,} 条记录的发起账号不同或无法确认，已从仓库排名和统计中排除。"
     if groups:
         story = _project_story(groups, observed, cutoff, complete)
     elif complete:

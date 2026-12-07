@@ -88,7 +88,7 @@
       const w=await api("api/works/"+encodeURIComponent(current));
       document.title=title(w)+" · Replay Studio"; $("job-title").textContent=title(w);
       document.querySelector(".back").href=profile(w) ? "?kind="+w.kind : "./";
-      $("job-state").textContent=statuses[w.status] || w.status;
+      $("job-state").textContent=w.status==="queued" && w.retry_at ? "等待 GitHub" : statuses[w.status] || w.status;
       $("job-message").textContent=w.message; $("job-actions").replaceChildren();
       $("job-meta").textContent=w.status==="ready"
         ? (profile(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ")
