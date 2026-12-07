@@ -27,9 +27,13 @@ def pull_record(item, since, until):
 
 
 def public_activity(api, calendar, progress):
-    login = calendar["login"]
-    since, until = f'{calendar["year"]}-01-01', calendar["as_of"]
-    params = {"q": f"is:public is:pr author:{login} created:{since}..{until}",
+    return collect_pulls(api, calendar["year"], calendar["as_of"], progress, login=calendar["login"])
+
+
+def collect_pulls(api, year, until, progress, *, login=None, repo=None):
+    since = f"{year}-01-01"
+    selector = f"repo:{repo}" if repo else f"author:{login}"
+    params = {"q": f"is:public is:pr {selector} created:{since}..{until}",
               "sort": "created", "order": "asc", "per_page": PAGE_SIZE}
     pulls = {}
     excluded = set()
@@ -44,10 +48,13 @@ def public_activity(api, calendar, progress):
             complete = False
         for row in data["items"]:
             # Search can include agent-created PRs associated with the human account.
-            if (row.get("user") or {}).get("login", "").lower() != login:
+            if login is not None and (row.get("user") or {}).get("login", "").lower() != login:
                 excluded.add(row["id"])
                 continue
             record = pull_record(row, since, until)
+            if repo and record["repo"].casefold() != repo.casefold():
+                excluded.add(row["id"])
+                continue
             pulls[(record["repo"].lower(), record["number"])] = record
         if page * PAGE_SIZE >= total or len(data["items"]) < PAGE_SIZE:
             break

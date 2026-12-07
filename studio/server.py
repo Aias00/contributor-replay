@@ -17,8 +17,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from generate import RateLimited, generate
 from example import seed
-from annual_calendar import generate_annual, normalize_profile
+from annual_calendar import generate_annual, normalize_profile, normalize_year
 from annual_report import generate_report
+from repo_report import generate_repo_report
 
 
 ROOT = Path(__file__).resolve().parent
@@ -77,6 +78,8 @@ def public(row):
     else:
         for key in ("total", "active_days", "longest_streak"):
             result.pop(key)
+        if result["kind"] == "repo-report":
+            result["year"] = int(result.pop("ref"))
     return result
 
 
@@ -87,7 +90,7 @@ def normalize(payload):
     if kind in ("annual", "report"):
         login, year = normalize_profile(payload.get("login"), payload.get("year"))
         return kind, login, str(year), json.dumps(["report"] if kind == "report" else ["calendar", "terrain"])
-    if kind != "repo":
+    if kind not in ("repo", "repo-report"):
         raise ValueError("作品类型无效")
     value = payload.get("repo")
     if not isinstance(value, str):
@@ -98,6 +101,8 @@ def normalize(payload):
     repo = repo.removesuffix(".git")
     if not REPO.fullmatch(repo) or repo.split("/")[1] in (".", ".."):
         raise ValueError("请使用 owner/repo 或 https://github.com/owner/repo")
+    if kind == "repo-report":
+        return kind, repo.lower(), str(normalize_year(payload.get("year"))), json.dumps(["repo-report"])
     ref = payload.get("ref", "")
     if not isinstance(ref, str):
         raise ValueError("无效的分支名")
@@ -168,6 +173,8 @@ def complete(job):
             if job["kind"] == "report":
                 meta = generate_report(job["login"], job["year"], site, progress, staging=staging,
                                        cooldown_file=STATE / "github-search-next-request")
+            elif job["kind"] == "repo-report":
+                meta = generate_repo_report(job, site, staging, STATE, progress)
             elif job["kind"] == "annual":
                 meta = generate_annual(job["login"], job["year"], site, progress)
             else:

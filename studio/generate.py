@@ -604,6 +604,20 @@ def package(site, selected, project, data):
     write_js(site / "data.js", "contributorReplay", data)
 
 
+def public_repository(api, repo):
+    metadata = api.object(
+        "/repos/" + repo,
+        missing={301: "请使用仓库当前的 GitHub OWNER/REPO", 404: "GitHub 公开仓库不存在"},
+    )
+    canonical = metadata.get("full_name")
+    if (
+        metadata.get("private") is not False or metadata.get("visibility") != "public"
+        or not isinstance(canonical, str) or canonical.casefold() != repo.casefold()
+    ):
+        raise ValueError("只能为公开的 GitHub 仓库生成快照，请检查仓库全名")
+    return metadata
+
+
 def generate(
     repo: str, ref: str, effects: list[str], output: Path, progress: Callable[[str], None],
     cache_dir: Path | None = None, cooldown_file: Path | None = None,
@@ -623,16 +637,8 @@ def generate(
     if cache_dir is not None:
         cache_dir.mkdir(parents=True, exist_ok=True)
     api = GitHub(cache_dir, cooldown_file)
-    metadata = api.object(
-        "/repos/" + repo,
-        missing={301: "请使用仓库当前的 GitHub OWNER/REPO", 404: "GitHub 公开仓库不存在"},
-    )
-    canonical = metadata.get("full_name")
-    if (
-        metadata.get("private") is not False or metadata.get("visibility") != "public"
-        or not isinstance(canonical, str) or canonical.casefold() != repo.casefold()
-    ):
-        raise ValueError("只能为公开的 GitHub 仓库生成快照，请检查仓库全名")
+    metadata = public_repository(api, repo)
+    canonical = metadata["full_name"]
     path = "/repos/" + canonical
     requested_ref = ref.strip()
     resolved_ref = requested_ref or metadata.get("default_branch")

@@ -22,10 +22,14 @@ def normalize_profile(value, year):
     login = value.strip().removeprefix("https://github.com/").rstrip("/")
     if not LOGIN.fullmatch(login) or login.endswith("-") or "--" in login:
         raise ValueError("请输入有效的 GitHub 用户名或个人主页网址")
+    return login.lower(), normalize_year(year)
+
+
+def normalize_year(year):
     current = datetime.now(timezone.utc).year
     if type(year) is not int or not 2008 <= year <= current:
         raise ValueError(f"请选择 2008 至 {current} 年之间的年份")
-    return login.lower(), year
+    return year
 
 
 class CalendarParser(HTMLParser):
