@@ -258,6 +258,25 @@ def _work_mix(pulls):
     return f"其中 {sum(counts.values()):,} 条 PR 在标题中标明了改动类型，出现最多的是{labels}。"
 
 
+def _clock_story(pulls):
+    # GitHub timestamps have a validated fixed-width UTC format. Break ties by date.
+    stamps = [pull["created_at"] for pull in pulls]
+    def clock_key(stamp):
+        return stamp[11:19], stamp[:10]
+
+    def display(stamp):
+        return f'<time datetime="{stamp}">{stamp[:10]} {stamp[11:19]}</time>'
+
+    early = min(stamps, key=clock_key)
+    late = max(stamps, key=clock_key)
+    if early == late:
+        text = f"已收录 PR 的发起时间为 {display(early)}（UTC）。"
+    else:
+        text = (f"按一天中的发起时刻比较（UTC），已收录 PR 中最早的一次是 {display(early)}，"
+                f"最晚的一次是 {display(late)}。")
+    return f'<p class="story" id="pr-clock">{text}</p>'
+
+
 def _project_story(groups, observed, cutoff, complete):
     first = groups[0]
     repo = _repo_label(first[0]["repo"])
@@ -274,7 +293,7 @@ def _project_story(groups, observed, cutoff, complete):
     merged_count = sum(_merged_by(pull, cutoff) for pull in pulls)
     return (f'<p class="story">{focus}</p>\n'
             f'<p class="story">截至 {_time(cutoff)}，已收录的 PR 中有 {merged_count:,} 条合并。'
-            f'{_work_mix(pulls)}</p>')
+            f'{_work_mix(pulls)}</p>\n{_clock_story(pulls)}')
 
 
 def _repo_table(groups, login, start, cutoff, label):

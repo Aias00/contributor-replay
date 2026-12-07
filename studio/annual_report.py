@@ -1,7 +1,7 @@
 """Build an annual report from a public contributions calendar and authored PRs."""
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 
 from annual_calendar import calendar_snapshot
 from generate import GitHub, OWNER, PAGE_SIZE
@@ -16,12 +16,14 @@ def pull_record(item, since, until):
     match = PULL_URL.fullmatch(item.get("html_url", ""))
     if not match:
         raise ValueError("GitHub 返回了与查询不符的 PR")
-    created = date.fromisoformat(item["created_at"][:10]).isoformat()
+    stamp = datetime.strptime(item["created_at"], "%Y-%m-%dT%H:%M:%SZ")
+    created = stamp.date().isoformat()
     if not since <= created <= until:
         raise ValueError("GitHub 返回的 PR 超出了报告时间范围")
     merged_at = item["pull_request"]["merged_at"]
     return {"repo": match[1], "number": int(match[2]), "title": item["title"],
-            "created": created, "merged": date.fromisoformat(merged_at[:10]).isoformat() if merged_at else None}
+            "created_at": item["created_at"], "created": created,
+            "merged": date.fromisoformat(merged_at[:10]).isoformat() if merged_at else None}
 
 
 def public_activity(api, calendar, progress):
