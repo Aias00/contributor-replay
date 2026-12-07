@@ -1,8 +1,10 @@
 """Build one self-contained replay snapshot of a public GitHub repository."""
 
 import base64
+import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -12,6 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from email.message import Message
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError
@@ -44,6 +47,7 @@ MAX_COLLABORATIONS = 150_000
 MAX_ECG_DAYS = 50_000
 MIN_ECG_TIME = int(datetime(100, 1, 1, tzinfo=timezone.utc).timestamp())
 MAX_API_BYTES = 12 * 1024 * 1024
+MAX_CACHE_BYTES = 512 * 1024 * 1024
 MAX_AVATAR_BYTES = 64 * 1024
 AVATAR_SECONDS = 45
 API_TIMEOUT = 15
@@ -84,7 +88,13 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
-def rate_limit_message(headers):
+class RateLimited(ValueError):
+    def __init__(self, delay):
+        self.retry_at = math.ceil(time.time() + delay)
+        super().__init__(f"GitHub API rate limited; retrying automatically in about {delay} seconds")
+
+
+def rate_limit_delay(headers):
     now = time.time()
     retry = headers.get("Retry-After", "")
     reset = headers.get("X-RateLimit-Reset", "")
@@ -97,13 +107,15 @@ def rate_limit_message(headers):
             when = parsedate_to_datetime(retry).timestamp()
         except (ValueError, TypeError, OverflowError, OSError):
             when = now + 60
-    when = max(1, int(when - now) + 1)
-    return f"GitHub API 请求受限，请在至少 {when} 秒后重试"
+    return max(1, math.ceil(when - now))
 
 
 class GitHub:
-    def __init__(self):
+    def __init__(self, cache_dir=None, cooldown_file=None):
         self.opener = build_opener(NoRedirects())
+        self.cache_dir = cache_dir
+        self.cooldown_file = cooldown_file
+        self.next_request = 0
         self.token = os.environ.get("STUDIO_GITHUB_TOKEN", "").strip()
         if self.token:
             if not re.fullmatch(r"ghp_[A-Za-z0-9]{36}", self.token):
@@ -112,10 +124,34 @@ class GitHub:
             # Validate the scope header before reading any repository response.
             self.request("/rate_limit")
 
+    def pace(self, until):
+        self.next_request = until
+        if self.cooldown_file is not None:
+            self.cooldown_file.write_text(str(math.ceil(until)), encoding="ascii")
+
     def request(self, path, *, params=None, accept="application/vnd.github+json", missing=None):
         url = API + path
         if params:
             url += "?" + urlencode(params)
+        cache_file = None
+        if self.cache_dir is not None and path != "/rate_limit":
+            key = hashlib.sha256((url + "\n" + accept).encode()).hexdigest()
+            cache_file = self.cache_dir / (key + ".json")
+            if cache_file.exists():
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                body = base64.b64decode(cached["body"], validate=True)
+                if len(body) > MAX_API_BYTES:
+                    raise ValueError("GitHub API cache entry exceeds the page size limit")
+                cached_headers = Message()
+                for link in cached["links"]:
+                    cached_headers.add_header("Link", link)
+                return body, cached_headers
+        if self.cooldown_file is not None and self.cooldown_file.exists():
+            value = self.cooldown_file.read_text(encoding="ascii")
+            if value.isdecimal() and len(value) < 12:
+                self.next_request = max(self.next_request, int(value))
+        if time.time() < self.next_request:
+            raise RateLimited(max(1, math.ceil(self.next_request - time.time())))
         headers = {
             "Accept": accept,
             "User-Agent": USER_AGENT,
@@ -144,7 +180,9 @@ class GitHub:
                     limited or exc.headers.get("X-RateLimit-Remaining") == "0"
                     or exc.headers.get("Retry-After")
                 ):
-                    raise ValueError(rate_limit_message(exc.headers)) from None
+                    delay = rate_limit_delay(exc.headers)
+                    self.pace(time.time() + delay)
+                    raise RateLimited(delay) from None
                 if missing is not None and exc.code in missing:
                     message = missing[exc.code]
                     if message is None:
@@ -157,6 +195,27 @@ class GitHub:
             raise ValueError("连接 GitHub API 失败或超时，请稍后重试") from None
         if len(body) > MAX_API_BYTES:
             raise ValueError("GitHub API 单页响应超过快照生成上限")
+        # Spread requests across the remaining hourly quota instead of exhausting it early.
+        remaining = headers.get("X-RateLimit-Remaining", "")
+        reset = headers.get("X-RateLimit-Reset", "")
+        if remaining.isdecimal() and reset.isdecimal() and len(reset) < 12:
+            delay = (int(reset) - time.time()) / max(1, int(remaining))
+            if delay > 0:
+                self.pace(time.time() + max(1, delay))
+        if cache_file is not None:
+            links = headers.get_all("Link", [])
+            payload = json.dumps({"body": base64.b64encode(body).decode("ascii"), "links": links})
+            size = sum(file.stat().st_size for file in self.cache_dir.glob("*.json"))
+            if size + len(payload.encode("utf-8")) > MAX_CACHE_BYTES:
+                raise ValueError("GitHub API cache exceeds the snapshot size limit")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.cache_dir,
+                                             prefix=".api-", delete=False) as temporary:
+                try:
+                    temporary.write(payload)
+                    temporary.flush()
+                    os.replace(temporary.name, cache_file)
+                finally:
+                    Path(temporary.name).unlink(missing_ok=True)
         return body, headers
 
     def object(self, path, **options):
@@ -547,6 +606,7 @@ def package(site, selected, project, data):
 
 def generate(
     repo: str, ref: str, effects: list[str], output: Path, progress: Callable[[str], None],
+    cache_dir: Path | None = None, cooldown_file: Path | None = None,
 ) -> dict:
     """Publish the requested static views into a fresh path in the caller's staging area."""
     if not REPO.fullmatch(repo) or repo.split("/")[1] in {".", ".."}:
@@ -560,7 +620,9 @@ def generate(
         raise ValueError("输出路径必须位于已有的暂存目录内，且尚不存在")
 
     progress("正在确认公开仓库与快照")
-    api = GitHub()
+    if cache_dir is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    api = GitHub(cache_dir, cooldown_file)
     metadata = api.object(
         "/repos/" + repo,
         missing={301: "请使用仓库当前的 GitHub OWNER/REPO", 404: "GitHub 公开仓库不存在"},
