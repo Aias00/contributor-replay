@@ -3,7 +3,6 @@
   const $ = id => document.getElementById(id);
   const labels = {avatar:"头像回放", ecg:"贡献心电图", constellation:"3D 星团",calendar:"年度日历",terrain:"3D 地形",report:"年度报告"};
   const paths = {avatar:"index.html", ecg:"ecg/index.html", constellation:"constellation/index.html",calendar:"index.html#calendar",terrain:"index.html#terrain",report:"index.html"};
-  const statuses = {queued:"排队中",running:"生成中",ready:"已保存",failed:"生成失败"};
   const workURL = id => "?work=" + encodeURIComponent(id);
   const current = new URL(location.href).searchParams.get("work");
   const num = n => Number(n).toLocaleString("zh-CN");
@@ -22,7 +21,7 @@
     const res=await fetch(path,{cache:"no-store",...options});
     let body;
     try { body=await res.json(); } catch { throw Error("无法连接服务，请稍后重试。"); }
-    if (!res.ok) throw Error(body.error || "请求失败，请稍后重试。");
+    if (!res.ok) throw Object.assign(Error(body.error || "请求失败，请稍后重试。"),{status:res.status});
     return body;
   }
 
@@ -86,14 +85,21 @@
     if (document.hidden) { later(2500); return; }
     try {
       const w=await api("api/works/"+encodeURIComponent(current));
-      document.title=title(w)+" · Replay Studio"; $("job-title").textContent=title(w);
+      if ($("job-title").textContent!==title(w)) {
+        document.title=title(w)+" · Replay Studio"; $("job-title").textContent=title(w);
+      }
       document.querySelector(".back").href=profile(w) ? "?kind="+w.kind : "./";
-      $("job-state").textContent=w.status==="queued" && w.retry_at ? "等待 GitHub" : statuses[w.status] || w.status;
-      $("job-message").textContent=w.message; $("job-actions").replaceChildren();
-      $("job-meta").textContent=w.status==="ready"
-        ? (profile(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ")
-        : w.effects.map(k=>labels[k]).join(" · ");
+      if (w.status==="queued" || w.status==="running") {
+        if ($("job-state").textContent!=="生成中") $("job-state").textContent="生成中";
+        later(2000);
+        return;
+      }
+      $("job-actions").hidden=false;
+      $("job-actions").replaceChildren();
       if (w.status==="ready") {
+        $("job-state").textContent="已保存";
+        $("copy").hidden=false; $("job-meta").hidden=false;
+        $("job-meta").textContent=(profile(w) ? summary(w) : [w.ref,w.head.slice(0,10),...summary(w)]).join(" · ");
         for (const k of w.effects) {
           const link=node("a",k==="report" ? "阅读年度报告" : "播放"+labels[k],"button"); link.href="works/"+w.id+"/"+paths[k];
           $("job-actions").append(link);
@@ -105,6 +111,8 @@
         }
         list(true);
       } else if (w.status==="failed") {
+        $("job-state").textContent="生成失败";
+        $("job-message").hidden=false; $("job-message").textContent=w.message;
         const retry=node("button","重新填写","secondary");
         retry.onclick=()=>{ const url=new URL("./",location.href);
           url.search=new URLSearchParams(profile(w) ? {kind:w.kind,login:w.login,year:w.year}
@@ -112,7 +120,14 @@
           location.assign(url); };
         $("job-actions").append(retry);
       } else { later(2000); }
-    } catch (e) { $("job-message").textContent=e.message; if (e.message.includes("未找到")) $("job-title").textContent="作品不存在"; else later(5000); }
+    } catch (e) {
+      if (e.status===404) {
+        $("job-title").textContent="作品不存在";
+        $("job-state").textContent="";
+      } else {
+        later(5000);
+      }
+    }
   }
   $("copy").onclick=async()=>{
     try { await navigator.clipboard.writeText(new URL(workURL(current),location.href).href);
